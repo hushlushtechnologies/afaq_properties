@@ -1,8 +1,6 @@
 import { MetadataRoute } from "next";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://www.afaqalmanzilproperties.com/";
+import { SITE_URL } from "@/lib/site";
 
 const ROUTES: {
   path: string;
@@ -12,9 +10,10 @@ const ROUTES: {
   { path: "", priority: 1, changeFrequency: "weekly" },
   { path: "/about-us", priority: 0.8, changeFrequency: "monthly" },
   { path: "/properties", priority: 0.9, changeFrequency: "daily" },
-  { path: "/off-plan", priority: 0.9, changeFrequency: "daily" },
-  { path: "/ready", priority: 0.9, changeFrequency: "daily" },
-  { path: "/rental", priority: 0.9, changeFrequency: "daily" },
+  // Hidden for now (these pages return 404). Re-add when they go live:
+  // { path: "/off-plan", priority: 0.9, changeFrequency: "daily" },
+  // { path: "/ready", priority: 0.9, changeFrequency: "daily" },
+  // { path: "/rental", priority: 0.9, changeFrequency: "daily" },
 
   { path: "/services", priority: 0.7, changeFrequency: "monthly" },
   { path: "/careers", priority: 0.5, changeFrequency: "weekly" },

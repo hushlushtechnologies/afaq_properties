@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import dynamic from "next/dynamic";
 
 import { Hero } from "@/components/home/Hero";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- section switched off below; kept for re-enabling
 import { LocationExplorer } from "@/components/home/location/LocationExplorer";
 import { PropertyOpportunity } from "@/components/home/propertyJourney/PropertyOpportunity";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- section switched off below; kept for re-enabling
 import { EmiratiOffers } from "@/components/ui/offers/EmiratiOffers";
 import { InvestmentPosterSection } from "@/components/ui/offers/InvestmentPoster";
 import { INVESTMENT_POSTER_CONTENT } from "@/data/offer/investment";
@@ -31,6 +34,7 @@ const AboutAfaq = dynamic(() =>
   import("@/components/home/about/AboutAfaq").then((mod) => mod.AboutAfaq),
 );
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- section switched off below; kept for re-enabling
 const TeamGrid = dynamic(() =>
   import("@/components/home/team/TeamGrid").then((mod) => mod.TeamGrid),
 );
@@ -54,6 +58,12 @@ import {
 } from "@/data/hero/property-journey";
 
 import { HOME_CTA_CONTENT } from "@/data/hero/home-cta";
+
+// Title and description come from the root layout; this sets the home canonical
+// here (not in the layout) so the 404 page doesn't claim to be the home page.
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default function Home() {
   return (

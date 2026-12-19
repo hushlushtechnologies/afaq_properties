@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://www.afaqalmanzilproperties.com/";
+import { SITE_URL } from "@/lib/site";
 const SITE_NAME = "Afaq Al Manzil Properties";
 const DEFAULT_OG_IMAGE = "/og-default.jpg";
 

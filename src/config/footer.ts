@@ -1,20 +1,22 @@
 export interface FooterLink {
   label: string;
   href: string;
+  /** Set to false to hide the link (e.g. while a page is switched off). */
+  enabled?: boolean;
 }
 
 export const FOOTER_EXPLORE_LINKS: FooterLink[] = [
   { label: "Properties", href: "/properties" },
-  { label: "Off-Plan", href: "/off-plan" },
-  { label: "Ready", href: "/ready" },
-  { label: "Rental", href: "/rental " },
-  { label: "Location", href: "/#locations" },
-  { label: "FAQ", href: "/#faq" },
+  { label: "Off-Plan", href: "/off-plan", enabled: false },
+  { label: "Ready", href: "/ready", enabled: false },
+  { label: "Rental", href: "/rental", enabled: false },
+  { label: "Location", href: "/#locations", enabled: false },
+  { label: "FAQ", href: "/#faq", enabled: false },
 ];
 
 export const FOOTER_COMPANY_LINKS: FooterLink[] = [
   { label: "About Us", href: "/about-us" },
-  { label: "Our Team", href: "/#team" },
+  { label: "Our Team", href: "/#team", enabled: false },
   { label: "Services", href: "/services" },
   { label: "Contact Us", href: "/contact-us" },
   { label: "Careers", href: "/careers" },

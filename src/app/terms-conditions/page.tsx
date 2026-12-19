@@ -6,10 +6,10 @@ import {
 } from "@/data/legal/legal-terms";
 
 export const metadata = buildMetadata({
-  title: "Privacy Policy",
+  title: "Terms & Conditions",
   description:
-    "How Afaq Al Manzil Properties collects, uses, and protects your information.",
-  path: "/privacy-policy",
+    "The terms and conditions for using the Afaq Al Manzil Properties website and services.",
+  path: "/terms-conditions",
 });
 
 export default function TermsConditionsPage() {

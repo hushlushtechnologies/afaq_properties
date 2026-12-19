@@ -1,3 +1,6 @@
+// This page is switched off for now (it calls notFound()). The imports below are
+// kept for the commented-out page body so it can be turned back on easily.
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageHero } from "@/components/offPlan/hero/OffPlanHero";
@@ -13,6 +16,7 @@ import { notFound } from "next/navigation";
 export const metadata: Metadata = {
   title: "Rental Properties",
   description: "Explore completed, ready-to-move-in properties across the UAE.",
+  robots: { index: false, follow: false }, // page is switched off for now
 };
 
 export default function RentalPage() {

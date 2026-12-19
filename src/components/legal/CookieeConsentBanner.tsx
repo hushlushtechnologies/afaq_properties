@@ -1,26 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { getStoredConsent, setStoredConsent } from "@/lib/cookiee";
+import { setStoredConsent, useConsent } from "@/lib/cookiee";
 import { EASE_SMOOTH } from "@/lib/motion";
 
 export function CookieConsentBanner() {
   const shouldReduceMotion = useReducedMotion();
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (getStoredConsent() === null) {
-      setVisible(true);
-    }
-  }, []);
+  // Show only once we know (in the browser) that no choice has been made yet.
+  const visible = useConsent() === null;
 
   function handleChoice(status: "granted" | "denied") {
-    setStoredConsent(status);
-    setVisible(false);
+    setStoredConsent(status); // updates useConsent(), which hides the banner
   }
 
   return (

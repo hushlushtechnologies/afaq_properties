@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, Navigation } from "lucide-react";
+import { Navigation } from "lucide-react";
 import { COMPANY_CONTACT } from "@/config/footer";
 
 // Used for the embedded map

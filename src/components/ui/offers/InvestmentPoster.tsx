@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
-import { MessageCircle, Phone, Check } from "lucide-react";
+import { MessageCircle, Phone } from "lucide-react";
 import { Section } from "@/components/layout/Section";
 import { Button } from "@/components/ui/Button";
 
@@ -151,7 +151,10 @@ export function InvestmentPosterSection({
           className="relative z-10 mt-8 flex flex-col justify-center gap-3 sm:flex-row"
         >
           <Button
-            href="https://wa.me/971545813201?text=Hi%20AFAQ%20Al%20Manzil%20Properties,%20Intrested%20in%20an%20your%20investment%20opportunity."
+            href={`https://wa.me/971545813201?text=${encodeURIComponent(
+              whatsappMessage ??
+                "Hi AFAQ Al Manzil Properties, I am interested in your investment opportunity.",
+            )}`}
             target="_blank"
             variant="primary"
             size="md"

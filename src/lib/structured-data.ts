@@ -1,9 +1,7 @@
 import { COMPANY_CONTACT } from "@/config/footer";
 import { SOCIAL_LINKS } from "@/config/social";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://www.afaqalmanzilproperties.com/";
+import { SITE_URL } from "@/lib/site";
 
 export function getOrganizationSchema() {
   return {

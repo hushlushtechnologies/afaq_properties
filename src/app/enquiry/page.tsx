@@ -12,7 +12,7 @@ export const metadata = buildMetadata({
   title: "Property Enquiry",
   description:
     "Share your property requirements with Afaq Al Manzil Properties and let our team help you find the right opportunity across the UAE.",
-  path: "/enquiry-now",
+  path: "/enquiry",
 });
 
 export default function EnquiryPage() {
