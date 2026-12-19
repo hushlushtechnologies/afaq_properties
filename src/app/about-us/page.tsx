@@ -9,6 +9,7 @@ import { OUR_APPROACH_IMAGE, OUR_APPROACH_STEPS } from "@/data/about/approach";
 import { PropertyJourney } from "@/components/home/journey/PropertyJourney";
 import { Section } from "@/components/layout/Section";
 import { DeveloperNetwork } from "@/components/home/developer/DeveloperNetwork";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- section switched off below; kept for re-enabling
 import { TeamGrid } from "@/components/home/team/TeamGrid";
 import { FinalCTA } from "@/components/home/cta/FinalCTA";
 import { ABOUT_CTA_CONTENT } from "@/data/about/about-cta";

@@ -30,7 +30,7 @@ export const SOCIAL_LINKS: SocialLink[] = [
     href: "https://www.facebook.com/people/Afaq-Al-Manzil-Properties/61588670230954/",
     icon: FaFacebook,
   },
-  { label: "Twiiter", href: "https://x.com/AfaqProperties2", icon: FaTwitter },
+  { label: "Twitter", href: "https://x.com/AfaqProperties2", icon: FaTwitter },
   {
     label: "Snapchat",
     href: "https://www.snapchat.com/@afaqalmanzilp26?share_id=2oqy99WSz9w&locale=en-AE",

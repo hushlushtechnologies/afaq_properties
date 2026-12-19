@@ -10,7 +10,7 @@ export const EMIRATI_WOMEN_OFFER_CONTENT: OfferCampaignContent = {
     "Special opportunities exclusively for female Emirati nationals. Discover selected Binghatti property offers available for a limited time and connect with our property advisors for complete offer details.",
   primaryCta: {
     label: "Enquire for Offer Details",
-    href: "/enquiry-now",
+    href: "/enquiry",
     icon: Gift,
   },
   secondaryCta: {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -111,6 +111,17 @@ export function EnquiryForm() {
       control,
       name: "message",
     }) ?? "";
+
+  // When arriving from a property card ("Enquiry Now" → /enquiry?property=slug),
+  // pre-fill the message so the team knows which property the enquiry is about.
+  useEffect(() => {
+    const slug = new URLSearchParams(window.location.search).get("property");
+    if (!slug) return;
+    const property = allProperties.find((p) => p.slug === slug);
+    if (!property) return;
+    setValue("message", `I'm interested in ${property.name}.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function onSubmit(values: EnquiryFormValues) {
     setStatus("loading");

@@ -11,7 +11,9 @@ import {
   FOOTER_COMPANY_LINKS,
   FOOTER_LEGAL_LINKS,
   COMPANY_CONTACT,
+  type FooterLink,
 } from "@/config/footer";
+import { CONSENT_KEY } from "@/lib/cookie-consent-key";
 
 export function Footer() {
   const year = new Date().getFullYear();
@@ -99,7 +101,7 @@ export function Footer() {
                   key={link.href}
                   type="button"
                   onClick={() => {
-                    localStorage.removeItem("afaq-cookie-consent");
+                    localStorage.removeItem(CONSENT_KEY);
                     window.location.reload();
                   }}
                   className="font-body text-body-sm text-text-secondary transition-colors duration-400 hover:text-primary"
@@ -135,7 +137,7 @@ function FooterColumn({
   links,
 }: {
   title: string;
-  links: { label: string; href: string }[];
+  links: FooterLink[];
 }) {
   return (
     <div>
@@ -143,7 +145,7 @@ function FooterColumn({
         {title}
       </h4>
       <ul className="mt-4 flex flex-col gap-3">
-        {links.map((link) => (
+        {links.filter((link) => link.enabled !== false).map((link) => (
           <li key={link.href}>
             <Link
               href={link.href}

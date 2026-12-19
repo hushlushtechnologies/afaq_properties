@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import {
+  GoogleTagManagerHead,
+  GoogleTagManagerNoScript,
+} from "@/components/analytics/GoogleTagManager";
 import { CookieConsentBanner } from "@/components/legal/CookieeConsentBanner";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { lora, publicSans } from "@/lib/fonts";
@@ -11,8 +15,7 @@ import { WhatsAppFloatingBar } from "@/components/layout/WhatsAppFloatingBar";
 import { BrochureModalProvider } from "@/context/BrochureModal";
 import "./globals.css";
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://www.afaqalmanzilproperties.com/";
+import { SITE_URL as siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -60,13 +63,6 @@ export const metadata: Metadata = {
     description: "Luxury real estate across Dubai, Abu Dhabi and Sharjah.",
     images: ["/og-default.jpg"],
   },
-  alternates: {
-    canonical: "/",
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
 };
 
 export const viewport: Viewport = {
@@ -86,7 +82,11 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
       className={`${lora.variable} ${publicSans.variable}`}
     >
+      <head>
+        <GoogleTagManagerHead />
+      </head>
       <body className="bg-background text-text font-body antialiased">
+        <GoogleTagManagerNoScript />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

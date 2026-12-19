@@ -1,3 +1,6 @@
+// This page is switched off for now (it calls notFound()). The imports below are
+// kept for the commented-out page body so it can be turned back on easily.
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { Suspense } from "react";
 import { buildMetadata } from "@/lib/seo";
 import { PropertiesListing } from "@/components/properties/grid/PropertyListing";
@@ -18,6 +21,7 @@ export const metadata = buildMetadata({
   description:
     "Explore off-plan property investment opportunities from leading UAE developers across Dubai, Abu Dhabi, and Sharjah.",
   path: "/off-plan",
+  noIndex: true, // page is switched off for now
 });
 
 export default function OffPlanPage() {

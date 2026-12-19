@@ -1,3 +1,6 @@
+// This page is switched off for now (it calls notFound()). The imports below are
+// kept for the commented-out page body so it can be turned back on easily.
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { Suspense } from "react";
 import { buildMetadata } from "@/lib/seo";
 import { PageHero } from "@/components/offPlan/hero/OffPlanHero";
@@ -17,7 +20,8 @@ export const metadata = buildMetadata({
   title: "Ready Properties",
   description:
     "Explore completed, ready-to-move-in secondary properties for sale across Dubai and the wider UAE.",
-  path: "/secondary",
+  path: "/ready",
+  noIndex: true, // page is switched off for now
 });
 
 export default function ReadyPage() {
