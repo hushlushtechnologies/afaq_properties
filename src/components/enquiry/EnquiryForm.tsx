@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCrmRelay } from "@/hooks/useCrmRelay";
+import { useHydrated } from "@/hooks/useHydrated";
 import { trackEvent } from "@/lib/analytics";
+import { cn } from "@/lib/utils";
 import {
   Send,
   User,
@@ -43,6 +45,7 @@ const MESSAGE_MAX = 500;
 export function EnquiryForm() {
   const [status, setStatus] = useState<SubmitStatus>("idle");
   const { relayToCrm, honeypotRef } = useCrmRelay();
+  const isReady = useHydrated();
   // Lets the CRM tell a chosen budget from a slider nobody touched.
   const [budgetChanged, setBudgetChanged] = useState(false);
 
@@ -63,21 +66,20 @@ export function EnquiryForm() {
     register,
     handleSubmit,
     setValue,
+    getValues,
     reset,
     control,
     formState: { errors },
   } = useForm<EnquiryFormValues>({
+    // Text fields have no default: an empty one would erase anything typed
+    // before the page finished loading.
     resolver: zodResolver(enquiryFormSchema),
     defaultValues: {
-      fullName: "",
-      email: "",
-      phone: "",
       interestedIn: "",
       interestedEmirate: "",
       propertyType: "",
       budgetMin: priceBounds.min,
       budgetMax: priceBounds.max,
-      message: "",
     },
   });
 
@@ -126,7 +128,7 @@ export function EnquiryForm() {
   // pre-fill the message so the team knows which property the enquiry is about.
   useEffect(() => {
     const property = getLinkedProperty();
-    if (!property) return;
+    if (!property || getValues("message")) return;
     setValue("message", `I'm interested in ${property.name}.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -338,8 +340,11 @@ export function EnquiryForm() {
         variant="primary"
         size="md"
         icon={Send}
-        disabled={status === "loading"}
-        className="mt-6 w-full rounded"
+        disabled={!isReady || status === "loading"}
+        className={cn(
+          "mt-6 w-full rounded",
+          !isReady && "disabled:opacity-100",
+        )}
       >
         {status === "loading" ? "Sending Enquiry..." : "Send Enquiry"}
       </Button>
