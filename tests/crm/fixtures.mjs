@@ -36,6 +36,7 @@ export function enquiry(overrides = {}) {
       message: "I'm interested in Sobha Central.",
     },
     propertySlug: "sobha-central",
+    budgetExplicit: true,
     ...overrides,
   };
 }

@@ -42,19 +42,25 @@ export function isJson(request: Request): boolean {
   return contentType.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
-export function isRateLimited(request: Request): boolean {
+/** Counts requests per IP address, separately for each scope. */
+export function isRateLimited(
+  request: Request,
+  scope = "enquiry",
+  limit = RATE_LIMIT,
+): boolean {
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const key = `${scope}:${ip}`;
   const now = Date.now();
-  const entry = requestCounts.get(ip);
+  const entry = requestCounts.get(key);
 
   if (!entry || entry.expiresAt <= now) {
     makeRoom(requestCounts);
-    requestCounts.set(ip, { count: 1, expiresAt: now + RATE_WINDOW_MS });
+    requestCounts.set(key, { count: 1, expiresAt: now + RATE_WINDOW_MS });
     return false;
   }
   entry.count += 1;
-  return entry.count > RATE_LIMIT;
+  return entry.count > limit;
 }
 
 /** Returns the body text, or null as soon as it passes the size limit. */
@@ -107,4 +113,12 @@ export function isDummyEmail(email: string): boolean {
     /^example\.(com|net|org)$/.test(domain) ||
     /\.(test|example|invalid)$/.test(domain)
   );
+}
+
+/**
+ * The stored queue asks for more: the name must also start with "TEST", so a
+ * visitor who hides their address behind example.com is still kept out.
+ */
+export function isDummyCustomer(name: string, email: string): boolean {
+  return isDummyEmail(email) && /^test\b/i.test(name.trim());
 }

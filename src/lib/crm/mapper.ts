@@ -71,6 +71,7 @@ export function toCrmEnquiry(request: CrmRelayRequest): CrmEnquiry {
       currency: "AED",
       isFullRange:
         values.budgetMin === bounds.min && values.budgetMax === bounds.max,
+      isExplicit: request.budgetExplicit ?? false,
     };
   }
 

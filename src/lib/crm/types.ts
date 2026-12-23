@@ -12,6 +12,8 @@ export type CrmFormSubmission =
       values: EnquiryFormValues;
       /** The `?property=` slug, when the visitor came from a property card. */
       propertySlug?: string;
+      /** True only if the visitor moved the budget slider. */
+      budgetExplicit?: boolean;
     }
   | { formType: "brochure"; values: BrochureFormValues; propertyId: string };
 
@@ -53,6 +55,8 @@ export interface CrmEnquiry {
     currency: "AED";
     /** True when the visitor left the slider at its full range. */
     isFullRange: boolean;
+    /** True only if the visitor moved the slider. */
+    isExplicit: boolean;
   };
   property?: CrmProperty;
 }
@@ -70,8 +74,38 @@ export interface CrmContract {
   isDelivered(status: number, body: unknown): boolean;
 }
 
+/** Server-only settings of the test queue. All but the address are secret. */
+export interface CrmQueueSettings {
+  storeUrl: string;
+  storeToken: string;
+  /** Encrypts enquiries before they are stored. Never shared with the CRM. */
+  encryptionKey: string;
+  /** The test credential the CRM must present. */
+  apiKey: string;
+}
+
+/**
+ * The parts of /api/crm/pending and /api/crm/ack that the CRM team decides.
+ * The confirmed version goes in queue/contract.ts.
+ */
+export interface CrmQueueContract {
+  getCredential(request: Request): string | null;
+  /** Returns null if the requested batch size is not allowed. */
+  readLimit(request: Request): number | null;
+  pendingReply(submissions: unknown[]): unknown;
+  /** Returns null if the body does not have the agreed shape. */
+  readAckIds(body: unknown): unknown[] | null;
+  ackReply(acknowledged: string[], rejected: unknown[]): unknown;
+}
+
 export type CrmTransport =
   | { kind: "simulated" }
+  | {
+      kind: "queue";
+      settings: CrmQueueSettings;
+      /** Null until confirmed: enquiries queue up but cannot be collected. */
+      contract: CrmQueueContract | null;
+    }
   | { kind: "http"; url: string; apiKey: string; contract: CrmContract };
 
 export type CrmConfig =
@@ -89,7 +123,15 @@ export type CrmDeliveryResult =
 
 /** Reply from POST /api/crm/enquiry. Never contains submitted values. */
 export type CrmRelayResponse =
-  | { status: "disabled" | "skipped" | "duplicate" | "simulated" | "delivered" }
+  | {
+      status:
+        | "disabled"
+        | "skipped"
+        | "duplicate"
+        | "simulated"
+        | "queued"
+        | "delivered";
+    }
   | { status: "error"; code: CrmRelayErrorCode; fields?: string[] };
 
 export type CrmRelayErrorCode =
@@ -100,5 +142,20 @@ export type CrmRelayErrorCode =
   | "invalid_json"
   | "invalid_enquiry"
   | "not_configured"
+  | "submission_conflict"
+  | "queue_full"
+  | "queue_unavailable"
   | "crm_unavailable"
   | "crm_timeout";
+
+/** Error codes of /api/crm/pending and /api/crm/ack. */
+export type CrmQueueErrorCode =
+  | "not_found"
+  | "unauthorized"
+  | "rate_limited"
+  | "not_configured"
+  | "unsupported_media_type"
+  | "payload_too_large"
+  | "invalid_json"
+  | "invalid_request"
+  | "queue_unavailable";

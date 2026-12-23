@@ -85,6 +85,7 @@ export const crmRelayRequestSchema = z.discriminatedUnion("formType", [
     formType: z.literal("enquiry"),
     values: enquiryValues,
     propertySlug: z.string().max(100).optional(),
+    budgetExplicit: z.boolean().optional(),
   }),
   z.strictObject({
     ...envelope,

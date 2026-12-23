@@ -3,6 +3,7 @@ import { deliverToCrm } from "@/lib/crm/client";
 import { getCrmConfig } from "@/lib/crm/config";
 import {
   claimSubmission,
+  isDummyCustomer,
   isDummyEmail,
   isJson,
   isRateLimited,
@@ -11,7 +12,14 @@ import {
   releaseSubmission,
 } from "@/lib/crm/guards";
 import { toCrmEnquiry } from "@/lib/crm/mapper";
-import type { CrmRelayErrorCode, CrmRelayResponse } from "@/lib/crm/types";
+import { toCanonicalJson } from "@/lib/crm/queue/canonical";
+import { enqueue } from "@/lib/crm/queue/store";
+import type {
+  CrmEnquiry,
+  CrmQueueSettings,
+  CrmRelayErrorCode,
+  CrmRelayResponse,
+} from "@/lib/crm/types";
 import { crmRelayRequestSchema, getInvalidFields } from "@/lib/crm/validation";
 
 export const maxDuration = 15;
@@ -25,6 +33,43 @@ function reply(body: CrmRelayResponse, status = 200) {
 
 function fail(code: CrmRelayErrorCode, status: number, fields?: string[]) {
   return reply({ status: "error", code, fields }, status);
+}
+
+/** Test mode with a database: the CRM collects the enquiry later. */
+async function addToQueue(enquiry: CrmEnquiry, settings: CrmQueueSettings) {
+  const { submissionId, formType, customer } = enquiry;
+  if (!isDummyCustomer(customer.fullName, customer.email)) {
+    return reply({ status: "skipped" });
+  }
+  const canonicalJson = toCanonicalJson(enquiry);
+  if (canonicalJson === null) return fail("invalid_enquiry", 400);
+
+  const startedAt = Date.now();
+  const outcome = await enqueue(settings, submissionId, canonicalJson).catch(
+    () => "unavailable" as const,
+  );
+  const isStored = outcome === "queued" || outcome === "duplicate";
+  const log = isStored ? console.info : console.error;
+  log(
+    "[crm] queue",
+    JSON.stringify({
+      submissionId,
+      formType,
+      outcome,
+      durationMs: Date.now() - startedAt,
+    }),
+  );
+
+  switch (outcome) {
+    case "conflict":
+      return fail("submission_conflict", 409);
+    case "full":
+      return fail("queue_full", 503);
+    case "unavailable":
+      return fail("queue_unavailable", 503);
+    default:
+      return reply({ status: outcome });
+  }
 }
 
 /**
@@ -66,6 +111,9 @@ export async function POST(request: Request) {
   if (honeypot) return reply({ status: "skipped" });
   if (config.mode === "test" && !isDummyEmail(values.email)) {
     return reply({ status: "skipped" });
+  }
+  if (config.transport.kind === "queue") {
+    return addToQueue(toCrmEnquiry(parsed.data), config.transport.settings);
   }
   if (!claimSubmission(submissionId)) return reply({ status: "duplicate" });
 

@@ -16,7 +16,7 @@ const CRM_TIMEOUT_MS = 8_000;
  */
 export async function deliverToCrm(
   enquiry: CrmEnquiry,
-  transport: CrmTransport,
+  transport: Exclude<CrmTransport, { kind: "queue" }>,
 ): Promise<CrmDeliveryResult> {
   if (transport.kind === "simulated") {
     return { outcome: "delivered", simulated: true };
