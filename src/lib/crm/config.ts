@@ -1,10 +1,7 @@
 import "server-only";
 
 import { mockCrmContract, officialCrmContract } from "@/lib/crm/contract";
-import {
-  draftQueueContract,
-  officialQueueContract,
-} from "@/lib/crm/queue/contract";
+import { officialQueueContract } from "@/lib/crm/queue/contract";
 import type { CrmConfig } from "@/lib/crm/types";
 
 const SECRET_PATTERN = /^[0-9a-f]{64}$/i;
@@ -51,8 +48,7 @@ function getQueueConfig(rawUrl: string, storeToken: string): CrmConfig {
     transport: {
       kind: "queue",
       settings: { storeUrl: url.origin, storeToken, encryptionKey, apiKey },
-      contract:
-        officialQueueContract ?? (isLoopback ? draftQueueContract : null),
+      contract: officialQueueContract,
     },
   };
 }

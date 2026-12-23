@@ -45,9 +45,11 @@ export async function POST(request: Request) {
         malformed: malformed.length,
       }),
     );
-    return reply(
-      contract.ackReply(result.acknowledged, [...result.unknown, ...malformed]),
-    );
+    const { status, body } = contract.ackReply(result.acknowledged, [
+      ...result.unknown,
+      ...malformed,
+    ]);
+    return reply(body, status);
   } catch {
     console.error("[crm] ack: queue store unavailable");
     return fail("queue_unavailable", 503);

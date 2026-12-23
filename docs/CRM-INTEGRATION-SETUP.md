@@ -2,7 +2,7 @@
 
 For the website team. It covers running, testing, switching on and switching off the CRM relay. The document for the CRM team is `CRM-INTEGRATION-HANDOVER.md`.
 
-**Current state:** the relay and test queue are in the live website's code, switched **off**. The queue is tested locally only; no test deployment is set up yet. Its CRM endpoints stay closed until the CRM team confirms their format.
+**Current state:** the relay and test queue are in the live website's code, switched **off**. The branch `test/crm-queue-contract` has the CRM team's confirmed format and a Preview deployment. The queue there starts working once steps 1–4 of [Test queue](#test-queue) are done.
 
 ## How it works
 
@@ -13,7 +13,7 @@ Each form sends its EmailJS email as before. It also posts a copy to `POST /api/
 | `src/app/api/crm/enquiry/route.ts` | Receives enquiries from the forms |
 | `src/app/api/crm/pending/route.ts` | The CRM collects queued test enquiries here |
 | `src/app/api/crm/ack/route.ts` | The CRM confirms what it has stored here |
-| `src/lib/crm/queue/contract.ts` | **Request and reply format of those two endpoints** |
+| `src/lib/crm/queue/contract.ts` | Official request and reply format of those two endpoints |
 | `src/lib/crm/queue/canonical.ts` | Converts an enquiry to the CRM's v2 format |
 | `src/lib/crm/queue/store.ts` | The queue itself, in Upstash Redis |
 | `src/lib/crm/queue/encryption.ts` | Encrypts each enquiry before it is stored |
@@ -108,28 +108,24 @@ node tests/crm/mock-upstash.mjs
 
 Then set `CRM_INTEGRATION_ENABLED=true`, `CRM_API_KEY`, `CRM_QUEUE_ENCRYPTION_KEY` and the two `UPSTASH_…` values it prints in `.env.local`, and start the website. Submitting a form by hand still sends a real email.
 
-### 1. Open the endpoints (code)
-
-After the CRM team confirms or corrects the draft format, update `draftQueueContract` in `src/lib/crm/queue/contract.ts` if needed, assign it to `officialQueueContract`, and run the tests. Until then, both endpoints reply `503` when a real database is used.
-
-### 2. Create the database (website owner)
+### 1. Create the database (website owner)
 
 1. Sign up at https://upstash.com and create a **free** Redis database. Do not add a payment card. Choose a US East region, close to the website's servers.
 2. Open its REST API details. You need the URL and the standard token, not the read-only one.
 
 The free database is deleted after about 30 days without use, following warning emails.
 
-### 3. Create the two secrets (website owner)
+### 2. Create the two secrets (website owner)
 
-Run this twice, once for `CRM_API_KEY` and once for `CRM_QUEUE_ENCRYPTION_KEY`. It copies a new secret without showing it:
+Run this twice, once for `CRM_API_KEY` (the CRM's test key) and once for `CRM_QUEUE_ENCRYPTION_KEY`. It uses a secure random generator and copies the secret without showing it. Paste it into Vercel straight away, and save the CRM's key in a password manager:
 
 ```powershell
 node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" | Set-Clipboard
 ```
 
-### 4. Add the settings in Vercel (website owner)
+### 3. Add the settings in Vercel (website owner)
 
-Under **Settings → Environment Variables**, choose **Preview only**, limited to the branch `feature/crm-test-queue`:
+Under **Settings → Environment Variables**, choose **Preview only**, limited to the branch `test/crm-queue-contract`:
 
 | Variable | Value | Sensitive |
 |---|---|---|
@@ -142,16 +138,16 @@ Under **Settings → Environment Variables**, choose **Preview only**, limited t
 
 Never add these to Production. The queue refuses to run there even if you do.
 
-### 5. Deploy and share
+### 4. Deploy and share
 
-1. Push the branch. Vercel creates a test deployment; the live website does not change.
-2. In **Settings → Deployment Protection**, create a **Protection Bypass for Automation** secret, then redeploy.
+1. In **Settings → Deployment Protection**, create a **Protection Bypass for Automation** secret. Keep Vercel's sign-in protection switched on.
+2. Redeploy the branch's newest Preview deployment, so it picks up the settings. Do not promote it to production.
 3. Give the CRM team `CRM_API_KEY` and the bypass secret through a password manager's one-time sharing link, not email, chat or Git. Never share the other secrets.
 4. The bypass secret opens **every** test deployment of this project, so delete it when testing ends.
 
-### 6. Test together
+### 5. Test together
 
-1. Tell your team to expect test emails. On the test deployment, submit each form with a name such as `TEST Contact` and the address `test@example.com`.
+1. Tell your team to expect test emails. Open https://afaq-properties-git-test-crm-queue-contract-hush-lushs-projects.vercel.app, signed in to Vercel, and submit each form with a name such as `TEST Contact` and the address `test@example.com`.
 2. The CRM team collects the three enquiries, checks the fields and acknowledges them.
 
 ### Changing or cancelling secrets

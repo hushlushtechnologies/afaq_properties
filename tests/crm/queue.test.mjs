@@ -63,7 +63,7 @@ const ack = (submissionIds, options) =>
     headers: { "Content-Type": "application/json", ...options?.headers },
   });
 const pendingIds = async (query) =>
-  (await pending(query)).body.submissions.map((item) => item.submissionId);
+  (await pending(query)).body.items.map((item) => item.submissionId);
 
 async function queue(request) {
   assert.deepEqual(await submit(request), {
@@ -89,7 +89,11 @@ before(async () => {
     disabled: { CRM_INTEGRATION_ENABLED: "false" },
     live: { CRM_TEST_MODE: "false" },
     production: { VERCEL_ENV: "production" },
-    unconfirmed: { UPSTASH_REDIS_REST_URL: "https://queue.invalid" },
+    productionOff: {
+      CRM_INTEGRATION_ENABLED: "false",
+      VERCEL_ENV: "production",
+    },
+    remote: { UPSTASH_REDIS_REST_URL: "https://queue.invalid" },
     weakKey: { CRM_API_KEY: "short" },
     sameKeys: { CRM_API_KEY: ENCRYPTION_KEY },
   };
@@ -119,7 +123,7 @@ describe("the CRM's canonical format", () => {
     const reply = await pending();
     assert.equal(reply.status, 200);
     assert.deepEqual(reply.body, {
-      submissions: [
+      items: [
         {
           schemaVersion: 2,
           submissionId: id,
@@ -138,7 +142,7 @@ describe("the CRM's canonical format", () => {
 
   test("property enquiry form, with project and budget", async () => {
     const id = await queue(enquiry());
-    assert.deepEqual((await pending()).body.submissions, [
+    assert.deepEqual((await pending()).body.items, [
       {
         schemaVersion: 2,
         submissionId: id,
@@ -160,7 +164,7 @@ describe("the CRM's canonical format", () => {
 
   test("brochure form", async () => {
     const id = await queue(brochure());
-    assert.deepEqual((await pending()).body.submissions, [
+    assert.deepEqual((await pending()).body.items, [
       {
         schemaVersion: 2,
         submissionId: id,
@@ -189,7 +193,7 @@ describe("the CRM's canonical format", () => {
     delete request.budgetExplicit;
     delete request.propertySlug;
     await queue(request);
-    const [item] = (await pending()).body.submissions;
+    const [item] = (await pending()).body.items;
     assert.equal(item.budgetExplicit, false);
     for (const field of [
       "interestedIn",
@@ -214,7 +218,7 @@ describe("pending", () => {
   test("empty queue", async () => {
     const reply = await pending();
     assert.equal(reply.status, 200);
-    assert.deepEqual(reply.body, { submissions: [] });
+    assert.deepEqual(reply.body, { items: [] });
     assert.equal(reply.headers.get("cache-control"), "no-store");
   });
 
@@ -232,6 +236,7 @@ describe("pending", () => {
     }
     assert.deepEqual(await pendingIds("?limit=2"), ids.slice(0, 2));
     assert.deepEqual(await pendingIds(), ids.slice(0, 25));
+    assert.deepEqual(await pendingIds("?limit=25"), ids.slice(0, 25));
     await ack(ids.slice(0, 25));
     assert.deepEqual(await pendingIds(), ids.slice(25));
   });
@@ -257,7 +262,7 @@ describe("acknowledgement", () => {
     const [first, second] = [await queue(contact()), await queue(brochure())];
     const reply = await ack([first]);
     assert.equal(reply.status, 200);
-    assert.deepEqual(reply.body, { acknowledged: [first], rejected: [] });
+    assert.deepEqual(reply.body, { acknowledged: [first] });
     assert.deepEqual(await pendingIds(), [second]);
 
     const item = JSON.parse(store.values.get(`crm:test:item:${first}`).value);
@@ -269,10 +274,7 @@ describe("acknowledgement", () => {
     const id = await queue(contact());
     await ack([id]);
     const time = store.values.get(`crm:test:ack:${id}`).value;
-    assert.deepEqual((await ack([id, id])).body, {
-      acknowledged: [id],
-      rejected: [],
-    });
+    assert.deepEqual((await ack([id, id])).body, { acknowledged: [id] });
     assert.equal(store.values.get(`crm:test:ack:${id}`).value, time);
   });
 
@@ -280,13 +282,26 @@ describe("acknowledgement", () => {
     const [id, other] = [await queue(contact()), await queue(contact())];
     const unknown = randomUUID();
     const reply = await ack([unknown, id, "nope", 7]);
-    assert.equal(reply.status, 200);
+    assert.equal(reply.status, 422);
     assert.deepEqual(reply.body, {
+      status: "error",
+      code: "rejected_ids",
       acknowledged: [id],
       rejected: [unknown, "nope", 7],
     });
     assert.deepEqual(await pendingIds(), [other]);
     assert.ok(!store.values.has(`crm:test:ack:${unknown}`));
+  });
+
+  test("only rejected IDs is never a success", async () => {
+    const id = await queue(contact());
+    for (const rejected of [[randomUUID()], ["nope"]]) {
+      const reply = await ack(rejected);
+      assert.equal(reply.status, 422);
+      assert.deepEqual(reply.body.acknowledged, []);
+      assert.deepEqual(reply.body.rejected, rejected);
+    }
+    assert.deepEqual(await pendingIds(), [id]);
   });
 
   test("invalid requests are refused", async () => {
@@ -297,6 +312,10 @@ describe("acknowledgement", () => {
     assert.equal((await send('{"submissionIds":[]}')).status, 400);
     assert.equal(
       (await send(JSON.stringify({ submissionIds: id }))).status,
+      400,
+    );
+    assert.equal(
+      (await send(JSON.stringify({ submissions: [id] }))).status,
       400,
     );
     assert.equal((await ack(Array(101).fill(id))).status, 400);
@@ -321,7 +340,9 @@ describe("access", () => {
   const wrong = {
     "no credential": { key: null },
     "wrong credential": { key: randomBytes(32).toString("hex") },
-    "part of the credential": { key: API_KEY.slice(0, 63) },
+    "63 characters": { key: API_KEY.slice(0, 63) },
+    "65 characters": { key: `${API_KEY}0` },
+    "not hexadecimal": { key: "z".repeat(64) },
     "encryption key": { key: ENCRYPTION_KEY },
     "wrong scheme": { key: null, headers: { Authorization: API_KEY } },
   };
@@ -363,6 +384,7 @@ describe("access", () => {
 describe("where it is closed", () => {
   const closed = {
     disabled: [404, 200],
+    productionOff: [404, 200],
     live: [503, 503],
     production: [503, 503],
     weakKey: [503, 503],
@@ -381,10 +403,13 @@ describe("where it is closed", () => {
     });
   }
 
-  test("real database, until the CRM team confirms the format", async () => {
-    const site = sites.unconfirmed;
-    assert.equal((await pending("", { site })).status, 503);
-    assert.equal((await ack([randomUUID()], { site })).status, 503);
+  test("the official format is also active with an outside database", async () => {
+    const site = sites.remote;
+    assert.equal((await pending("", { site, key: null })).status, 401);
+    // Past the credential check; this address does not exist.
+    const reply = await pending("", { site });
+    assert.equal(reply.status, 503);
+    assert.equal(reply.body.code, "queue_unavailable");
   });
 });
 
@@ -413,7 +438,7 @@ describe("storage", () => {
       for (const site of [restarted, sites.second]) {
         const { body } = await pending("", { site });
         assert.deepEqual(
-          body.submissions.map((item) => item.submissionId),
+          body.items.map((item) => item.submissionId),
           [id],
         );
       }
@@ -442,7 +467,7 @@ describe("storage", () => {
     const reply = await submit(withValues(request, { message: "Changed" }));
     assert.equal(reply.status, 409);
     assert.equal(reply.body.code, "submission_conflict");
-    const [item] = (await pending()).body.submissions;
+    const [item] = (await pending()).body.items;
     assert.equal(item.message, "Dummy contact message");
   });
 

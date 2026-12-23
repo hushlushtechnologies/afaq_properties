@@ -3,9 +3,9 @@
 **Website:** Afaq Al Manzil Properties, https://www.afaqalmanzilproperties.com
 **Prepared for:** External CRM development team
 **Prepared on:** 23 December 2026
-**Code version:** branch `feature/crm-test-queue`, based on `main` commit `7eee3c7`
+**Code version:** branch `test/crm-queue-contract`, commit `db82fa1`, based on `main` commit `6e692e0`
 
-This document describes the three lead forms, the server relay and the **test queue** from which the CRM collects dummy enquiries ([section 15](#15-test-queue)). The queue is built and tested on a local computer. Its two CRM endpoints stay closed until you confirm the four format details in [section 13](#13-information-needed-from-the-crm-team). Live forwarding is **off**. Environment variables are listed by name only, and all customer details in the examples are dummy data.
+This document describes the three lead forms, the server relay and the **test queue** from which the CRM collects dummy enquiries ([section 15](#15-test-queue)). The queue is built and tested on a local computer. Its two CRM endpoints use your confirmed format. They answer once the website owner adds the test settings; see [section 13](#13-information-needed-from-the-crm-team) for what is left. Live forwarding is **off**. Environment variables are listed by name only, and all customer details in the examples are dummy data.
 
 ## Contents
 
@@ -998,13 +998,13 @@ For the test queue, see [section 15](#15-test-queue). Sending enquiries directly
 | EmailJS | Unchanged and still working independently |
 | Canonical v2 conversion for all three forms | Built and tested locally |
 | Encrypted test queue | Built and tested with a local stand-in database, not yet with Upstash itself |
-| `/api/crm/pending` and `/api/crm/ack` | Built with a **draft** format. Closed on every deployed website until you confirm it |
+| `/api/crm/pending` and `/api/crm/ack` | Built with your confirmed format. On the Preview, but switched off until its settings are added |
 | Live delivery | **Disabled** |
 | Production website | Contains this code, switched off. The test queue refuses to run there |
 
-**Test results, 23 December 2026:** 85 of 85 automated tests passed: 43 for the relay and EmailJS, and 42 for the queue. The queue tests cover the format of all three forms, empty queue, batches, repeated, unknown and malformed acknowledgements, missing and wrong credentials, simultaneous requests, restarts, real-customer blocking, encryption, expiry, database failure and credential exposure. Type checks, ESLint, formatting and the production build also passed.
+**Test results, 23 December 2026:** 89 of 89 automated tests passed: 43 for the relay and EmailJS, and 46 for the queue. The queue tests cover the format of all three forms, empty queue, batches, repeated, unknown and malformed acknowledgements, missing and wrong credentials, simultaneous requests, restarts, real-customer blocking, encryption, expiry, database failure and credential exposure. Type checks, ESLint, formatting and the production build also passed.
 
-In a real browser, all three forms were submitted with dummy data and EmailJS intercepted. The enquiries were then collected and acknowledged with the test credential. No request has been sent to the real CRM.
+In a real browser, all three forms were submitted with dummy data and EmailJS intercepted. The enquiries were then collected and acknowledged with a temporary credential. This browser check was done before the final format change, which the automated tests cover. No request has been sent to the real CRM.
 
 ---
 
@@ -1014,22 +1014,21 @@ The preview address, https://afaq-real-estate-crm.sarangopan.chatgpt.site, asks 
 
 Your document of 23 December 2026 answered the field names, limits, accepted values and duplicate rules.
 
-**Needed to open the test endpoints.** Our draft for each is in [section 15](#15-test-queue); reply "confirmed" or send corrections.
+You have since confirmed the Bearer credential and the replies of both endpoints.
 
-1. Authentication header for both endpoints.
-2. `GET /api/crm/pending`: the JSON reply, including for an empty queue.
-3. `POST /api/crm/ack`: the JSON request and the maximum number of IDs.
-4. `POST /api/crm/ack`: the JSON reply, including for unknown, malformed and already acknowledged IDs.
-5. Whether your adapter can also send the header `x-vercel-protection-bypass`, because test deployments sit behind Vercel's sign-in.
+**Needed for testing**
+
+1. **Rejected IDs:** please confirm the `422` reply in [section 15](#15-test-queue). Your contract says to report the failure, but not how.
+2. **Vercel sign-in:** please confirm your adapter can send the header `x-vercel-protection-bypass` as well as `Authorization`. The Preview cannot be reached without it.
 
 **Needed before go-live**
 
-6. How properties are identified, and who maintains the mapping to the website's IDs.
-7. How duplicate customers are detected and merged.
-8. How often the CRM will collect enquiries.
-9. Where customer data is hosted, who can access it, how long it is kept, and how deletion requests are handled.
-10. Whether consent and campaign (UTM) data are required. The forms do not collect them today.
-11. A technical contact for outages.
+3. How properties are identified, and who maintains the mapping to the website's IDs.
+4. How duplicate customers are detected and merged.
+5. How often the CRM will collect enquiries.
+6. Where customer data is hosted, who can access it, how long it is kept, and how deletion requests are handled.
+7. Whether consent and campaign (UTM) data are required. The forms do not collect them today.
+8. A technical contact for outages.
 
 Send credentials through a secure channel agreed with the website owner, never by email or chat, and do not send CRM administrator accounts.
 
@@ -1089,7 +1088,7 @@ Match properties on `propertyId` or slug, not on name, because the names may be 
 
 ## 15. Test queue
 
-**Status:** the storage, conversion and security below are final. The parts marked **draft** need your confirmation.
+**Status:** this is the official format, except the reply for rejected IDs, which is marked **to be confirmed**.
 
 ### How it works
 
@@ -1117,21 +1116,21 @@ The queue also refuses to run on the production website.
 
 ### Addresses
 
-Not deployed yet. After the owner approves a test deployment, they will be:
-
 ```text
-https://<test deployment>.vercel.app/api/crm/pending
-https://<test deployment>.vercel.app/api/crm/ack
+https://afaq-properties-git-test-crm-queue-contract-hush-lushs-projects.vercel.app/api/crm/pending
+https://afaq-properties-git-test-crm-queue-contract-hush-lushs-projects.vercel.app/api/crm/ack
 ```
 
-### Authentication (draft)
+They always point to the newest version of the test branch. The live website's endpoints are closed and return `404`.
+
+### Authentication
 
 ```text
-Authorization: Bearer <64-character hex test credential>
+Authorization: Bearer <dedicated 64-character hex test key>
 x-vercel-protection-bypass: <Vercel bypass secret>
 ```
 
-The first header proves the caller is the CRM. The second passes Vercel's sign-in on test deployments. The website owner supplies both through a secure channel. Never put either in a web address.
+The first header proves the caller is the CRM. The key must be exactly 64 hexadecimal characters, and its letters must match the issued key's upper or lower case. Missing, malformed and wrong keys all return `401`. The second passes Vercel's sign-in on test deployments. The website owner supplies both through a secure channel. Never put either in a web address.
 
 ### GET /api/crm/pending
 
@@ -1141,11 +1140,11 @@ The first header proves the caller is the CRM. The second passes Vercel's sign-i
 | Order | Oldest first |
 | More than 25 waiting | Acknowledge a batch, then call again |
 
-Reply (**draft**). An empty queue returns `{"submissions":[]}`.
+Reply, `200`. An empty queue returns `{"items":[]}`.
 
 ```json
 {
-  "submissions": [
+  "items": [
     {
       "schemaVersion": 2,
       "submissionId": "00000000-0000-4000-8000-000000000001",
@@ -1195,25 +1194,36 @@ Each object is your canonical v2 format. Empty optional fields are left out. `bu
 
 ### POST /api/crm/ack
 
-Request (**draft**), 1–100 IDs, `Content-Type: application/json`:
+Request, 1–100 IDs, `Content-Type: application/json`:
 
 ```json
 { "submissionIds": ["00000000-0000-4000-8000-000000000001"] }
 ```
 
-Reply (**draft**), `200`:
+Reply when **every** ID was accepted, `200`:
 
 ```json
-{ "acknowledged": ["00000000-0000-4000-8000-000000000001"], "rejected": [] }
+{ "acknowledged": ["00000000-0000-4000-8000-000000000001"] }
+```
+
+Reply when **any** ID was rejected, `422` (**to be confirmed**):
+
+```json
+{
+  "status": "error",
+  "code": "rejected_ids",
+  "acknowledged": ["00000000-0000-4000-8000-000000000001"],
+  "rejected": ["unknown-id"]
+}
 ```
 
 - Repeating an acknowledgement succeeds and changes nothing.
-- Unknown and malformed IDs are listed in `rejected`. The valid IDs in the same request are still acknowledged.
+- Unknown and malformed IDs are listed in `rejected` and never marked as delivered. The valid IDs in the same request are still acknowledged and listed in `acknowledged`, so do not send them again.
 - Acknowledge an enquiry only after the CRM has definitely stored it.
 
 ### Errors
 
-All errors look like `{"status":"error","code":"unauthorized"}` (**draft**).
+All errors look like `{"status":"error","code":"unauthorized"}`.
 
 | HTTP | Code | Meaning | Retry? |
 |---|---|---|---|
@@ -1221,8 +1231,9 @@ All errors look like `{"status":"error","code":"unauthorized"}` (**draft**).
 | `401` | `unauthorized` | Missing or wrong credential | No |
 | `404` | `not_found` | The queue is switched off | No |
 | `413`, `415` | `payload_too_large`, `unsupported_media_type` | Body over 16 KB, or not JSON | No |
+| `422` | `rejected_ids` | Some acknowledged IDs were unknown or malformed | No, check the IDs |
 | `429` | `rate_limited` | More than 120 requests in 10 minutes from one IP address | Yes, later |
-| `503` | `not_configured` | Settings are incomplete, or the format is not confirmed | No |
+| `503` | `not_configured` | Settings are incomplete | No |
 | `503` | `queue_unavailable` | Database problem; nothing was lost | Yes |
 
 A reply that is not JSON, such as a sign-in page, comes from Vercel and means the bypass header is missing or wrong.

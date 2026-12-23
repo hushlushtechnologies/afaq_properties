@@ -86,16 +86,19 @@ export interface CrmQueueSettings {
 
 /**
  * The parts of /api/crm/pending and /api/crm/ack that the CRM team decides.
- * The confirmed version goes in queue/contract.ts.
+ * Implemented in queue/contract.ts.
  */
 export interface CrmQueueContract {
   getCredential(request: Request): string | null;
   /** Returns null if the requested batch size is not allowed. */
   readLimit(request: Request): number | null;
-  pendingReply(submissions: unknown[]): unknown;
+  pendingReply(items: unknown[]): unknown;
   /** Returns null if the body does not have the agreed shape. */
   readAckIds(body: unknown): unknown[] | null;
-  ackReply(acknowledged: string[], rejected: unknown[]): unknown;
+  ackReply(
+    acknowledged: string[],
+    rejected: unknown[],
+  ): { status: number; body: unknown };
 }
 
 export type CrmTransport =
@@ -103,8 +106,7 @@ export type CrmTransport =
   | {
       kind: "queue";
       settings: CrmQueueSettings;
-      /** Null until confirmed: enquiries queue up but cannot be collected. */
-      contract: CrmQueueContract | null;
+      contract: CrmQueueContract;
     }
   | { kind: "http"; url: string; apiKey: string; contract: CrmContract };
 
