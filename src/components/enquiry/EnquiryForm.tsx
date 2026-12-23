@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useCrmRelay } from "@/hooks/useCrmRelay";
 import { trackEvent } from "@/lib/analytics";
 import {
   Send,
@@ -20,6 +21,7 @@ import { Textarea } from "@/components/ui/TextArea";
 import { SelectDropdown } from "@/components/ui/SelectDropDown";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Button } from "@/components/ui/Button";
+import { HoneypotField } from "@/components/ui/HoneypotField";
 import { FormStatus } from "@/components/contactUs/form/FormStatus";
 import {
   enquiryFormSchema,
@@ -40,6 +42,7 @@ const MESSAGE_MAX = 500;
 
 export function EnquiryForm() {
   const [status, setStatus] = useState<SubmitStatus>("idle");
+  const { relayToCrm, honeypotRef } = useCrmRelay();
 
   const allProperties = getAllPublishedProperties();
   const priceBounds = getPriceBounds(allProperties);
@@ -112,12 +115,15 @@ export function EnquiryForm() {
       name: "message",
     }) ?? "";
 
+  function getLinkedProperty() {
+    const slug = new URLSearchParams(window.location.search).get("property");
+    return allProperties.find((p) => p.slug === slug);
+  }
+
   // When arriving from a property card ("Enquiry Now" → /enquiry?property=slug),
   // pre-fill the message so the team knows which property the enquiry is about.
   useEffect(() => {
-    const slug = new URLSearchParams(window.location.search).get("property");
-    if (!slug) return;
-    const property = allProperties.find((p) => p.slug === slug);
+    const property = getLinkedProperty();
     if (!property) return;
     setValue("message", `I'm interested in ${property.name}.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,6 +131,11 @@ export function EnquiryForm() {
 
   async function onSubmit(values: EnquiryFormValues) {
     setStatus("loading");
+    relayToCrm({
+      formType: "enquiry",
+      values,
+      propertySlug: getLinkedProperty()?.slug,
+    });
     try {
       await sendEnquiryEmail(values);
       setStatus("success");
@@ -314,6 +325,8 @@ export function EnquiryForm() {
           />
         </FormField>
       </div>
+
+      <HoneypotField ref={honeypotRef} />
 
       <Button
         type="submit"
