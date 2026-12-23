@@ -8,7 +8,9 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/TextArea";
 import { Button } from "@/components/ui/Button";
+import { HoneypotField } from "@/components/ui/HoneypotField";
 import { FormStatus } from "@/components/contactUs/form/FormStatus";
+import { useCrmRelay } from "@/hooks/useCrmRelay";
 import { trackEvent } from "@/lib/analytics";
 import { Home, Building2, RotateCcw, MessageCircle } from "lucide-react";
 import {
@@ -24,6 +26,7 @@ const MESSAGE_MAX = 1000;
 
 export function ContactForm() {
   const [status, setStatus] = useState<SubmitStatus>("idle");
+  const { relayToCrm, honeypotRef } = useCrmRelay();
 
   const {
     register,
@@ -56,6 +59,7 @@ export function ContactForm() {
 
   async function onSubmit(values: ContactFormValues) {
     setStatus("loading");
+    relayToCrm({ formType: "contact", values });
     try {
       await sendContactEmail(values);
       setStatus("success");
@@ -197,6 +201,8 @@ export function ContactForm() {
           {...register("message")}
         />
       </FormField>
+
+      <HoneypotField ref={honeypotRef} />
 
       <Button
         type="submit"

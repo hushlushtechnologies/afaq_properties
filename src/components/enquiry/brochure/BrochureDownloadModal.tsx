@@ -17,10 +17,12 @@ import { Modal } from "@/components/ui/Modal";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { HoneypotField } from "@/components/ui/HoneypotField";
 import {
   brochureFormSchema,
   type BrochureFormValues,
 } from "@/lib/conatctUs/brochure";
+import { useCrmRelay } from "@/hooks/useCrmRelay";
 import { sendBrochureEmail } from "@/lib/conatctUs/email";
 import { EASE_SMOOTH } from "@/lib/motion";
 import type { BrochureProperty } from "@/types/brochure";
@@ -40,6 +42,7 @@ export function BrochureDownloadModal({
 }: BrochureDownloadModalProps) {
   const shouldReduceMotion = useReducedMotion();
   const [status, setStatus] = useState<SubmitStatus>("idle");
+  const { relayToCrm, honeypotRef } = useCrmRelay();
 
   const {
     register,
@@ -63,6 +66,11 @@ export function BrochureDownloadModal({
   async function onSubmit(values: BrochureFormValues) {
     if (!property) return;
     setStatus("loading");
+    relayToCrm({
+      formType: "brochure",
+      values,
+      propertyId: property.propertyId,
+    });
     try {
       await sendBrochureEmail(values, property);
       setStatus("success");
@@ -156,6 +164,8 @@ export function BrochureDownloadModal({
               {...register("phone")}
             />
           </FormField>
+
+          <HoneypotField ref={honeypotRef} />
 
           <Button
             type="submit"
