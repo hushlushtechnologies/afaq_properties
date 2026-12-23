@@ -43,6 +43,8 @@ const MESSAGE_MAX = 500;
 export function EnquiryForm() {
   const [status, setStatus] = useState<SubmitStatus>("idle");
   const { relayToCrm, honeypotRef } = useCrmRelay();
+  // Lets the CRM tell a chosen budget from a slider nobody touched.
+  const [budgetChanged, setBudgetChanged] = useState(false);
 
   const allProperties = getAllPublishedProperties();
   const priceBounds = getPriceBounds(allProperties);
@@ -135,12 +137,14 @@ export function EnquiryForm() {
       formType: "enquiry",
       values,
       propertySlug: getLinkedProperty()?.slug,
+      budgetExplicit: budgetChanged,
     });
     try {
       await sendEnquiryEmail(values);
       setStatus("success");
       trackEvent("enquiry_form_submit_success");
       reset();
+      setBudgetChanged(false);
     } catch (error) {
       console.error("Enquiry form submission failed:", error);
       setStatus("error");
@@ -300,6 +304,7 @@ export function EnquiryForm() {
               step={10000}
               value={[budgetMin, budgetMax]}
               onChange={([min, max]) => {
+                setBudgetChanged(true);
                 setValue("budgetMin", min);
                 setValue("budgetMax", max);
               }}

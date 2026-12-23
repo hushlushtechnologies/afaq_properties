@@ -1,8 +1,13 @@
 import "server-only";
 
 import { mockCrmContract, officialCrmContract } from "@/lib/crm/contract";
+import {
+  draftQueueContract,
+  officialQueueContract,
+} from "@/lib/crm/queue/contract";
 import type { CrmConfig } from "@/lib/crm/types";
 
+const SECRET_PATTERN = /^[0-9a-f]{64}$/i;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function parseUrl(value: string): URL | null {
@@ -11,6 +16,45 @@ function parseUrl(value: string): URL | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Test queue: enquiries wait in a database until the CRM collects them.
+ * Problems name the setting only, never its value.
+ */
+function getQueueConfig(rawUrl: string, storeToken: string): CrmConfig {
+  const encryptionKey = process.env.CRM_QUEUE_ENCRYPTION_KEY?.trim() ?? "";
+  const apiKey = process.env.CRM_API_KEY?.trim() ?? "";
+  const url = parseUrl(rawUrl);
+  const isLoopback = url !== null && LOOPBACK_HOSTS.has(url.hostname);
+
+  const problems: string[] = [];
+  // Real visitors use the production website, so it can never fill the queue.
+  if (process.env.VERCEL_ENV === "production")
+    problems.push("the test queue is not allowed on the production website");
+  if (process.env.CRM_API_URL?.trim())
+    problems.push("CRM_API_URL must be empty when the test queue is used");
+  if (!url || (url.protocol !== "https:" && !isLoopback))
+    problems.push("UPSTASH_REDIS_REST_URL must be an https address");
+  if (!storeToken) problems.push("UPSTASH_REDIS_REST_TOKEN is missing");
+  if (!SECRET_PATTERN.test(encryptionKey))
+    problems.push("CRM_QUEUE_ENCRYPTION_KEY must be 64 hex characters");
+  if (!SECRET_PATTERN.test(apiKey))
+    problems.push("CRM_API_KEY must be 64 hex characters");
+  else if (apiKey.toLowerCase() === encryptionKey.toLowerCase())
+    problems.push("CRM_API_KEY and CRM_QUEUE_ENCRYPTION_KEY must differ");
+
+  if (problems.length > 0 || !url) return { mode: "misconfigured", problems };
+
+  return {
+    mode: "test",
+    transport: {
+      kind: "queue",
+      settings: { storeUrl: url.origin, storeToken, encryptionKey, apiKey },
+      contract:
+        officialQueueContract ?? (isLoopback ? draftQueueContract : null),
+    },
+  };
 }
 
 /**
@@ -28,6 +72,12 @@ export function getCrmConfig(): CrmConfig {
   const mode = process.env.CRM_TEST_MODE?.trim() === "false" ? "live" : "test";
   const rawUrl = process.env.CRM_API_URL?.trim() ?? "";
   const apiKey = process.env.CRM_API_KEY?.trim() ?? "";
+
+  const storeUrl = process.env.UPSTASH_REDIS_REST_URL?.trim() ?? "";
+  const storeToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ?? "";
+  if (mode === "test" && (storeUrl || storeToken)) {
+    return getQueueConfig(storeUrl, storeToken);
+  }
 
   if (mode === "test" && !rawUrl) {
     return { mode, transport: { kind: "simulated" } };

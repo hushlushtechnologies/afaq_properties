@@ -1,63 +1,18 @@
 // Runs the production build in each operating mode against the mock CRM.
 // Needs a build first: npm run build, then npm run test:crm
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { brochure, contact, enquiry, withValues } from "./fixtures.mjs";
 import { startMockCrm } from "./mock-crm.mjs";
+import { ROOT, startSite } from "./site.mjs";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
-const NEXT = path.join(ROOT, "node_modules/next/dist/bin/next");
 const TEST_KEY = "dummy-key-for-exposure-test";
 
 let mock;
 const sites = {};
 let nextIp = 1;
-
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
-async function startSite(env) {
-  const port = await freePort();
-  const site = { origin: `http://127.0.0.1:${port}`, log: "" };
-  site.process = spawn(
-    process.execPath,
-    [NEXT, "start", "-p", String(port), "-H", "127.0.0.1"],
-    {
-      cwd: ROOT,
-      // Empty strings stop a developer's own .env.local from taking effect.
-      env: {
-        ...process.env,
-        CRM_INTEGRATION_ENABLED: "",
-        CRM_TEST_MODE: "",
-        CRM_API_URL: "",
-        CRM_API_KEY: "",
-        ...env,
-      },
-    },
-  );
-  site.process.stdout.on("data", (data) => (site.log += data));
-  site.process.stderr.on("data", (data) => (site.log += data));
-
-  for (let attempt = 0; attempt < 150; attempt++) {
-    if (site.process.exitCode !== null) break;
-    try {
-      await fetch(`${site.origin}/robots.txt`);
-      return site;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-  }
-  throw new Error(`The site did not start:\n${site.log}`);
-}
 
 /** Every call uses its own IP address unless a test sets one. */
 async function post(site, body, { headers = {}, raw } = {}) {
@@ -219,6 +174,7 @@ describe("field mapping", () => {
         max: 3000000,
         currency: "AED",
         isFullRange: false,
+        isExplicit: true,
       },
       property: sobhaCentral,
     });

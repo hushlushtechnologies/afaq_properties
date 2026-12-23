@@ -2,7 +2,7 @@
 
 For the website team. It covers running, testing, switching on and switching off the CRM relay. The document for the CRM team is `CRM-INTEGRATION-HANDOVER.md`.
 
-**Current state:** built, tested locally and **off**. Live delivery is blocked until the CRM team supplies its API contract.
+**Current state:** the relay and test queue are in the live website's code, switched **off**. The queue is tested locally only; no test deployment is set up yet. Its CRM endpoints stay closed until the CRM team confirms their format.
 
 ## How it works
 
@@ -10,9 +10,16 @@ Each form sends its EmailJS email as before. It also posts a copy to `POST /api/
 
 | File | Purpose |
 |---|---|
-| `src/app/api/crm/enquiry/route.ts` | The endpoint |
+| `src/app/api/crm/enquiry/route.ts` | Receives enquiries from the forms |
+| `src/app/api/crm/pending/route.ts` | The CRM collects queued test enquiries here |
+| `src/app/api/crm/ack/route.ts` | The CRM confirms what it has stored here |
+| `src/lib/crm/queue/contract.ts` | **Request and reply format of those two endpoints** |
+| `src/lib/crm/queue/canonical.ts` | Converts an enquiry to the CRM's v2 format |
+| `src/lib/crm/queue/store.ts` | The queue itself, in Upstash Redis |
+| `src/lib/crm/queue/encryption.ts` | Encrypts each enquiry before it is stored |
+| `src/lib/crm/queue/access.ts` | Credential and rate-limit checks |
 | `src/lib/crm/config.ts` | Reads the settings and decides the mode |
-| `src/lib/crm/contract.ts` | **The CRM's API format goes here** |
+| `src/lib/crm/contract.ts` | Format for sending directly to a CRM. Not used today |
 | `src/lib/crm/client.ts` | Sends the request, with an 8-second timeout |
 | `src/lib/crm/mapper.ts` | Turns any form into one normalized enquiry |
 | `src/lib/crm/validation.ts` | Checks incoming data, reusing the forms' schemas |
@@ -28,7 +35,10 @@ Each form sends its EmailJS email as before. It also posts a copy to `POST /api/
 | `CRM_INTEGRATION_ENABLED` | `false` | Only the exact value `true` turns the relay on |
 | `CRM_TEST_MODE` | `true` | Only the exact value `false` allows live mode |
 | `CRM_API_URL` | Empty | The API address from the CRM team. The preview website is not the API |
-| `CRM_API_KEY` | Empty | Secret credential from the CRM team |
+| `CRM_API_KEY` | Empty | Secret shared with the CRM. For the test queue: 64 hex characters |
+| `UPSTASH_REDIS_REST_URL` | Empty | Database address. Filling it in turns on the test queue |
+| `UPSTASH_REDIS_REST_TOKEN` | Empty | Database secret |
+| `CRM_QUEUE_ENCRYPTION_KEY` | Empty | Secret, 64 hex characters, different from `CRM_API_KEY`. Never share it |
 
 These combine into three modes:
 
@@ -38,13 +48,13 @@ These combine into three modes:
 | **Test** | Enabled `true`, test mode anything except `false` | Only dummy email addresses are processed; real customers are skipped |
 | **Live** | Enabled `true`, test mode `false` | Every valid enquiry goes to the CRM. Refused until the contract is added |
 
-In test mode, the destination depends on `CRM_API_URL`:
+In test mode with the `UPSTASH_…` settings, dummy enquiries go to the [test queue](#test-queue), and `CRM_API_URL` must be empty. Without them, the destination depends on `CRM_API_URL`:
 
 - **Empty:** delivery is simulated and nothing is sent.
 - **An address on your own computer:** sent to the mock CRM.
 - **Any other address:** sent only once the official contract and a key are in place.
 
-Dummy addresses are those ending in `example.com`, `example.net`, `example.org`, `.test`, `.example` or `.invalid`. Nothing in the browser can change the mode.
+Dummy addresses are those ending in `example.com`, `example.net`, `example.org`, `.test`, `.example` or `.invalid`. The test queue also requires the name to start with `TEST`. Nothing in the browser can change the mode.
 
 ## Local setup
 
@@ -86,9 +96,77 @@ Submit a form using an address such as `test@example.com`. To see how failures a
 
 Set `CRM_INTEGRATION_ENABLED=false` when you finish.
 
-## Adding the official CRM contract
+## Test queue
 
-Do this only once the CRM team has answered section 13 of the handover document.
+Dummy enquiries wait, encrypted, in a free Upstash Redis database until the CRM collects and acknowledges them. Section 15 of the handover document has the full format.
+
+**Trying it on your computer**, without an Upstash account. Start the stand-in database:
+
+```powershell
+node tests/crm/mock-upstash.mjs
+```
+
+Then set `CRM_INTEGRATION_ENABLED=true`, `CRM_API_KEY`, `CRM_QUEUE_ENCRYPTION_KEY` and the two `UPSTASH_…` values it prints in `.env.local`, and start the website. Submitting a form by hand still sends a real email.
+
+### 1. Open the endpoints (code)
+
+After the CRM team confirms or corrects the draft format, update `draftQueueContract` in `src/lib/crm/queue/contract.ts` if needed, assign it to `officialQueueContract`, and run the tests. Until then, both endpoints reply `503` when a real database is used.
+
+### 2. Create the database (website owner)
+
+1. Sign up at https://upstash.com and create a **free** Redis database. Do not add a payment card. Choose a US East region, close to the website's servers.
+2. Open its REST API details. You need the URL and the standard token, not the read-only one.
+
+The free database is deleted after about 30 days without use, following warning emails.
+
+### 3. Create the two secrets (website owner)
+
+Run this twice, once for `CRM_API_KEY` and once for `CRM_QUEUE_ENCRYPTION_KEY`. It copies a new secret without showing it:
+
+```powershell
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" | Set-Clipboard
+```
+
+### 4. Add the settings in Vercel (website owner)
+
+Under **Settings → Environment Variables**, choose **Preview only**, limited to the branch `feature/crm-test-queue`:
+
+| Variable | Value | Sensitive |
+|---|---|---|
+| `CRM_INTEGRATION_ENABLED` | `true` | No |
+| `CRM_TEST_MODE` | `true` | No |
+| `CRM_API_KEY` | First secret | Yes |
+| `CRM_QUEUE_ENCRYPTION_KEY` | Second secret | Yes |
+| `UPSTASH_REDIS_REST_URL` | From Upstash | No |
+| `UPSTASH_REDIS_REST_TOKEN` | From Upstash | Yes |
+
+Never add these to Production. The queue refuses to run there even if you do.
+
+### 5. Deploy and share
+
+1. Push the branch. Vercel creates a test deployment; the live website does not change.
+2. In **Settings → Deployment Protection**, create a **Protection Bypass for Automation** secret, then redeploy.
+3. Give the CRM team `CRM_API_KEY` and the bypass secret through a password manager's one-time sharing link, not email, chat or Git. Never share the other secrets.
+4. The bypass secret opens **every** test deployment of this project, so delete it when testing ends.
+
+### 6. Test together
+
+1. Tell your team to expect test emails. On the test deployment, submit each form with a name such as `TEST Contact` and the address `test@example.com`.
+2. The CRM team collects the three enquiries, checks the fields and acknowledges them.
+
+### Changing or cancelling secrets
+
+- **`CRM_API_KEY`:** replace it in Vercel, redeploy and send the CRM team the new one. The old deployment still accepts the old key, so delete that deployment if the key leaked.
+- **`CRM_QUEUE_ENCRYPTION_KEY`:** enquiries stored with the old key become unreadable and expire within 7 days.
+- **Upstash token:** reset it in Upstash, then update Vercel and redeploy.
+
+### Closing the test
+
+Set `CRM_INTEGRATION_ENABLED=false` for Preview and redeploy, delete the bypass secret, and delete the Upstash database.
+
+## Sending directly to a CRM
+
+Not planned: the CRM's hosting requires a sign-in, so it collects from the queue instead. If that changes:
 
 1. In `src/lib/crm/contract.ts`, replace `null` in `officialCrmContract` with an object that has:
    - `buildRequest`: the CRM's field names, authentication headers and, if supported, `submissionId` as the idempotency key.
@@ -96,14 +174,6 @@ Do this only once the CRM team has answered section 13 of the handover document.
 2. If the CRM needs something other than one fixed key, such as OAuth tokens, extend `config.ts` as well.
 3. Add tests for the new format.
 4. If the CRM supports idempotency, consider adding one retry in `client.ts`.
-
-## Testing with the CRM's test environment
-
-1. Get test credentials through a secure channel. Never use a CRM administrator account.
-2. In Vercel, add the four variables for **Preview only**, with `CRM_TEST_MODE=true`.
-3. Push the branch and open its Preview deployment. Testers need access to the Vercel project.
-4. Submit one dummy enquiry from each form and check the CRM received it correctly.
-5. Ask the CRM team to confirm the mapping in writing and delete the test leads.
 
 ## Credentials in Vercel
 
@@ -124,9 +194,9 @@ Merging to `main` publishes the website automatically.
 
 ## Going live
 
-Needs the owner's **separate** approval. Check first:
+Needs the owner's **separate** approval **and further development**. The queue accepts dummy enquiries only, and live mode refuses to run. A live queue needs its own database, secrets and retention period, and a paid or longer-lived database plan should be considered. Check first:
 
-- [ ] Official contract added and tested in the CRM's test environment
+- [ ] Live queue developed, and tested with the CRM team
 - [ ] CRM team confirmed the mapping
 - [ ] Privacy Policy mentions the CRM, after a legal check
 - [ ] Hosting plan reviewed: the project is on Vercel Hobby, which is for personal or non-commercial use
@@ -135,7 +205,7 @@ Needs the owner's **separate** approval. Check first:
 
 Then:
 
-1. Add the live `CRM_API_URL` and `CRM_API_KEY` for Production.
+1. Add the live settings and a **new** credential for Production.
 2. Set `CRM_INTEGRATION_ENABLED=true` and `CRM_TEST_MODE=false` for Production.
 3. Redeploy.
 4. Submit one test enquiry per form, and confirm both the email and the CRM lead. Live mode forwards every valid enquiry, so delete these leads afterwards.
@@ -155,12 +225,13 @@ If a credential may have leaked, ask the CRM team to revoke it first.
 
 Each delivery attempt writes one `[crm]` log line with the submission ID, form, mode, result, status code and duration. Names, contact details, messages and credentials are never logged.
 
-- Failed leads are **not** retried or saved. Add them to the CRM by hand from the enquiry email.
+- `[crm] queue`, `[crm] pending` and `[crm] ack` lines show what was stored, collected and acknowledged. `unreadable` above 0 means the encryption key was changed.
+- Failed enquiries are **not** retried. The enquiry email is the backup record.
 - Vercel Hobby keeps logs for 1 hour, and Pro for 1 day.
 
 ## Known limits
 
-- **Duplicates:** the relay remembers submission IDs for 1 hour in server memory, which is not shared between instances. Full protection needs the CRM to support idempotency.
+- **Duplicates:** the test queue prevents them fully. Without it, the relay remembers submission IDs for 1 hour in server memory, which is not shared between instances. Full protection needs the CRM to support idempotency.
 - **Timeouts:** the CRM may have saved a lead even though its reply came too late, so a retry could create a duplicate.
 - **Spam emails:** the relay's checks protect the CRM only. EmailJS is called directly from the browser, as before.
 - **Location:** the website's server functions run in Washington, D.C., so customer data passes through the USA on its way to the CRM.
