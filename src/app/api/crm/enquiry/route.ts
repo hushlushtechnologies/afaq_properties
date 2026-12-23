@@ -38,22 +38,21 @@ function fail(code: CrmRelayErrorCode, status: number, fields?: string[]) {
 /** With a database: the CRM collects the enquiry later. */
 async function addToQueue(
   enquiry: CrmEnquiry,
-  settings: CrmQueueSettings,
-  acceptsRealEnquiries: boolean,
+  queues: { dummyQueue?: CrmQueueSettings; realQueue?: CrmQueueSettings },
 ) {
   const { submissionId, formType, customer } = enquiry;
-  if (
-    !acceptsRealEnquiries &&
-    !isDummyCustomer(customer.fullName, customer.email)
-  ) {
-    return reply({ status: "skipped" });
-  }
+  const settings = isDummyCustomer(customer.fullName, customer.email)
+    ? queues.dummyQueue
+    : queues.realQueue;
+  if (!settings) return reply({ status: "skipped" });
+
+  const { namespace } = settings;
   const canonicalJson = toCanonicalJson(enquiry);
   if (canonicalJson === null) {
     // The email still arrives, but this lead will be missing from the CRM.
     console.error(
       "[crm] queue",
-      JSON.stringify({ submissionId, formType, outcome: "invalid" }),
+      JSON.stringify({ namespace, submissionId, formType, outcome: "invalid" }),
     );
     return fail("invalid_enquiry", 400);
   }
@@ -67,6 +66,7 @@ async function addToQueue(
   log(
     "[crm] queue",
     JSON.stringify({
+      namespace,
       submissionId,
       formType,
       outcome,
@@ -127,12 +127,7 @@ export async function POST(request: Request) {
     return reply({ status: "skipped" });
   }
   if (config.transport.kind === "queue") {
-    const { settings, acceptsRealEnquiries } = config.transport;
-    return addToQueue(
-      toCrmEnquiry(parsed.data),
-      settings,
-      acceptsRealEnquiries,
-    );
+    return addToQueue(toCrmEnquiry(parsed.data), config.transport);
   }
   if (!claimSubmission(submissionId)) return reply({ status: "duplicate" });
 

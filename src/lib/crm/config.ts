@@ -2,7 +2,7 @@ import "server-only";
 
 import { mockCrmContract, officialCrmContract } from "@/lib/crm/contract";
 import { officialQueueContract } from "@/lib/crm/queue/contract";
-import type { CrmConfig } from "@/lib/crm/types";
+import type { CrmConfig, CrmQueueSettings } from "@/lib/crm/types";
 
 const SECRET_PATTERN = /^[0-9a-f]{64}$/i;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -18,6 +18,11 @@ function parseUrl(value: string): URL | null {
 /**
  * Enquiries wait in a database until the CRM collects them. The test queue
  * runs anywhere except production, and the live queue only on production.
+ *
+ * Production can also have its own test queue, opened by CRM_TEST_API_KEY.
+ * Dummy enquiries go only there and real ones only to the live queue, and
+ * neither credential can read or acknowledge the other queue's enquiries.
+ *
  * Problems name the setting only, never its value.
  */
 function getQueueConfig(
@@ -27,6 +32,8 @@ function getQueueConfig(
 ): CrmConfig {
   const encryptionKey = process.env.CRM_QUEUE_ENCRYPTION_KEY?.trim() ?? "";
   const apiKey = process.env.CRM_API_KEY?.trim() ?? "";
+  const testApiKey =
+    mode === "live" ? (process.env.CRM_TEST_API_KEY?.trim() ?? "") : "";
   const url = parseUrl(rawUrl);
   const isLoopback = url !== null && LOOPBACK_HOSTS.has(url.hostname);
 
@@ -49,23 +56,47 @@ function getQueueConfig(
     problems.push("CRM_API_KEY must be 64 hex characters");
   else if (apiKey.toLowerCase() === encryptionKey.toLowerCase())
     problems.push("CRM_API_KEY and CRM_QUEUE_ENCRYPTION_KEY must differ");
+  if (testApiKey) {
+    if (!SECRET_PATTERN.test(testApiKey))
+      problems.push("CRM_TEST_API_KEY must be 64 hex characters");
+    else if (
+      [apiKey, encryptionKey].some(
+        (secret) => secret.toLowerCase() === testApiKey.toLowerCase(),
+      )
+    )
+      problems.push("CRM_TEST_API_KEY must differ from the other two secrets");
+  }
 
   if (problems.length > 0 || !url) return { mode: "misconfigured", problems };
 
+  const store = { storeUrl: url.origin, storeToken, encryptionKey };
+  const contract = officialQueueContract;
+  if (mode === "test") {
+    const queue: CrmQueueSettings = { ...store, namespace: "test", apiKey };
+    return {
+      mode,
+      transport: {
+        kind: "queue",
+        queues: [queue],
+        dummyQueue: queue,
+        contract,
+      },
+    };
+  }
+
+  const live: CrmQueueSettings = { ...store, namespace: "live", apiKey };
+  const test: CrmQueueSettings | undefined = testApiKey
+    ? { ...store, namespace: "production-test", apiKey: testApiKey }
+    : undefined;
+  const acceptsReal = process.env.CRM_LIVE_ENQUIRIES?.trim() === "true";
   return {
     mode,
     transport: {
       kind: "queue",
-      acceptsRealEnquiries:
-        mode === "live" && process.env.CRM_LIVE_ENQUIRIES?.trim() === "true",
-      settings: {
-        namespace: mode,
-        storeUrl: url.origin,
-        storeToken,
-        encryptionKey,
-        apiKey,
-      },
-      contract: officialQueueContract,
+      queues: test ? [live, test] : [live],
+      dummyQueue: test,
+      realQueue: acceptsReal ? live : undefined,
+      contract,
     },
   };
 }
@@ -76,8 +107,7 @@ function getQueueConfig(
  * - Off unless CRM_INTEGRATION_ENABLED is exactly "true".
  * - Test mode unless CRM_TEST_MODE is exactly "false", so a missing or
  *   mistyped value can never switch on live delivery.
- * - The live queue stores dummy enquiries only, until CRM_LIVE_ENQUIRIES is
- *   exactly "true". That allows a safe check of the production settings.
+ * - The live queue stores nothing until CRM_LIVE_ENQUIRIES is exactly "true".
  */
 export function getCrmConfig(): CrmConfig {
   if (process.env.CRM_INTEGRATION_ENABLED?.trim() !== "true") {

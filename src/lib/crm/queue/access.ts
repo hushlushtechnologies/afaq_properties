@@ -51,11 +51,13 @@ export function openQueue(
     return { refusal: fail("not_found", 404) };
   }
 
-  const { settings, contract } = config.transport;
+  const { queues, contract } = config.transport;
 
+  // The credential decides which queue opens. There is no other way to choose.
   const credential = contract.getCredential(request);
-  if (!credential || !isSameSecret(credential, settings.apiKey)) {
-    return { refusal: fail("unauthorized", 401) };
-  }
+  const settings =
+    credential &&
+    queues.find((queue) => isSameSecret(credential, queue.apiKey));
+  if (!settings) return { refusal: fail("unauthorized", 401) };
   return { settings, contract };
 }

@@ -116,7 +116,7 @@ export function isDummyEmail(email: string): boolean {
 }
 
 /**
- * Without approval for real enquiries, the stored queue asks for more: the name must also start with "TEST", so a
+ * The stored queues ask for more: the name must also start with "TEST", so a
  * visitor who hides their address behind example.com is still kept out.
  */
 export function isDummyCustomer(name: string, email: string): boolean {

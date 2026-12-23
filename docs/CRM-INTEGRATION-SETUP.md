@@ -2,7 +2,7 @@
 
 For the website team. It covers running, testing, switching on and switching off the CRM relay. The document for the CRM team is `CRM-INTEGRATION-HANDOVER.md`.
 
-**Current state:** the relay and test queue are in the live website's code, switched **off**. The CRM team completed the Preview test on 23 December 2026: three dummy enquiries were collected and acknowledged. The live queue is on the branch `feature/crm-production-queue`, also off. See [Going live](#going-live).
+**Current state:** the relay and test queue are in the live website's code, switched **off**. The CRM team completed the Preview test on 23 December 2026: three dummy enquiries were collected and acknowledged. On production, the connection check is on and real enquiries are **off**. The separate production test queue is on the branch `feature/crm-production-test-queue`. See [Going live](#going-live).
 
 ## How it works
 
@@ -36,7 +36,8 @@ Each form sends its EmailJS email as before. It also posts a copy to `POST /api/
 | `CRM_TEST_MODE` | `true` | Only the exact value `false` allows live mode |
 | `CRM_API_URL` | Empty | The API address from the CRM team. The preview website is not the API |
 | `CRM_LIVE_ENQUIRIES` | `false` | Only the exact value `true` lets the live queue store real enquiries. Has no effect in test mode |
-| `CRM_API_KEY` | Empty | Secret shared with the CRM. For the queue: 64 hex characters |
+| `CRM_API_KEY` | Empty | Secret shared with the CRM. For the queue: 64 hex characters. On production it opens the live queue only |
+| `CRM_TEST_API_KEY` | Empty | Production only. Secret shared with the CRM, 64 hex characters, different from the other two. It opens the production test queue only |
 | `UPSTASH_REDIS_REST_URL` | Empty | Database address. Filling it in turns on the queue |
 | `UPSTASH_REDIS_REST_TOKEN` | Empty | Database secret |
 | `CRM_QUEUE_ENCRYPTION_KEY` | Empty | Secret, 64 hex characters, different from `CRM_API_KEY`. Never share it |
@@ -47,7 +48,7 @@ These combine into three modes:
 |---|---|---|
 | **Disabled** | Enabled is not `true` | Emails only. The relay replies `disabled` without reading the enquiry |
 | **Test** | Enabled `true`, test mode anything except `false` | Only dummy email addresses are processed; real customers are skipped |
-| **Live** | Enabled `true`, test mode `false` | Production only. The queue stores dummy enquiries, and real ones only with `CRM_LIVE_ENQUIRIES=true` |
+| **Live** | Enabled `true`, test mode `false` | Production only. Dummy enquiries go to the production test queue if `CRM_TEST_API_KEY` is set, and real ones to the live queue only with `CRM_LIVE_ENQUIRIES=true` |
 
 In test mode with the `UPSTASH_…` settings, dummy enquiries go to the [test queue](#test-queue), and `CRM_API_URL` must be empty. Without them, the destination depends on `CRM_API_URL`:
 
@@ -195,28 +196,38 @@ Needs the owner's **separate** approval. The live queue is a second mode of the 
 
 | Stage | Production settings | What happens |
 |---|---|---|
-| **Off** (today) | None | Endpoints return `404`. Emails only |
-| **1. Connection check** | `CRM_INTEGRATION_ENABLED=true`, `CRM_TEST_MODE=false` and the four queue settings | The CRM can connect. Only dummy enquiries are stored; real customers are skipped |
-| **2. Live** | Stage 1, plus `CRM_LIVE_ENQUIRIES=true` | Every valid enquiry is stored for the CRM |
+| **Off** | None | Endpoints return `404`. Emails only |
+| **1. Connection check** | `CRM_INTEGRATION_ENABLED=true`, `CRM_TEST_MODE=false`, the four queue settings and `CRM_TEST_API_KEY` | The CRM can connect. Dummy enquiries go to the production test queue; real customers are skipped |
+| **2. Live** | Stage 1, plus `CRM_LIVE_ENQUIRIES=true` | Every valid real enquiry is also stored, in the live queue |
 
-Test and live entries use different names in the database, so they never mix. Even so, use a separate database.
+Production has two queues at the same addresses. The credential alone decides which one opens:
+
+| | Production test queue | Live queue |
+|---|---|---|
+| Credential | `CRM_TEST_API_KEY` | `CRM_API_KEY` |
+| Stores | Dummy enquiries only: a name starting with `TEST` and an address such as `@example.com` | Everything else, only with `CRM_LIVE_ENQUIRIES=true` |
+| Names in the database | `crm:production-test:…` | `crm:live:…` |
+
+Neither credential can read or acknowledge the other queue's enquiries. Without `CRM_TEST_API_KEY`, dummy enquiries are skipped. All queues can share one database, because their entries use different names.
 
 ### Before stage 1
 
 - [ ] This code is merged and published, with the owner's approval
-- [ ] New Upstash database for production, not the test one. Choose a plan that is not deleted when unused
-- [ ] New `CRM_API_KEY` and `CRM_QUEUE_ENCRYPTION_KEY`, created as in [Test queue](#test-queue), step 2
-- [ ] `CRM_API_KEY` sent to the CRM team by one-time link. No bypass secret is needed
+- [ ] Upstash database for production. If the test database is reused, reset its token first. A free database is deleted when unused for about 30 days
+- [ ] New `CRM_API_KEY`, `CRM_TEST_API_KEY` and `CRM_QUEUE_ENCRYPTION_KEY`, all different, created as in [Test queue](#test-queue), step 2
+- [ ] Only `CRM_TEST_API_KEY` sent to the CRM team, by one-time link. No bypass secret is needed
 
 ### Stage 1: connection check
 
 1. Add the settings for **Production only**. Leave `CRM_API_URL` and `CRM_LIVE_ENQUIRIES` out. Redeploy.
-2. The CRM team calls `https://www.afaqalmanzilproperties.com/api/crm/pending` with only the `Authorization` header, and should receive `{"items":[]}`.
+2. The CRM team calls `https://www.afaqalmanzilproperties.com/api/crm/pending` with only the `Authorization` header and the test key, and should receive `{"items":[]}`.
 3. Submit the three forms with `TEST` names and `@example.com` addresses. The CRM collects and acknowledges them.
 4. Ask for the CRM's automatic requests to run for a day, and check that Vercel's bot protection does not block them.
 
 ### Before stage 2
 
+- [ ] The live queue is empty, and `CRM_API_KEY` was never shared in chat or email. If it was, replace it
+- [ ] CRM team received `CRM_API_KEY` by one-time link
 - [ ] CRM team confirmed the mapping, the `422` reply and how often it collects
 - [ ] Owner accepts the 7-day retention and the limit of 500 waiting enquiries
 - [ ] Privacy Policy mentions the CRM and the queue, after a legal check
