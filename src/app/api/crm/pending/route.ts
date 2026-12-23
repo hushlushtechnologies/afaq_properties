@@ -17,7 +17,11 @@ export async function GET(request: Request) {
     const { submissions, unreadable } = await readPending(settings, limit);
     console.info(
       "[crm] pending",
-      JSON.stringify({ returned: submissions.length, unreadable }),
+      JSON.stringify({
+        namespace: settings.namespace,
+        returned: submissions.length,
+        unreadable,
+      }),
     );
     return reply(contract.pendingReply(submissions));
   } catch {

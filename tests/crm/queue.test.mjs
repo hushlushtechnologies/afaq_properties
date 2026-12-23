@@ -11,6 +11,7 @@ import { ROOT, startSite } from "./site.mjs";
 
 // New random values on every run. None of them exist anywhere else.
 const API_KEY = randomBytes(32).toString("hex");
+const TEST_API_KEY = randomBytes(32).toString("hex");
 const ENCRYPTION_KEY = randomBytes(32).toString("hex");
 const STORE_TOKEN = randomBytes(16).toString("hex");
 const PENDING = "crm:test:pending";
@@ -79,6 +80,7 @@ before(async () => {
     CRM_INTEGRATION_ENABLED: "true",
     CRM_TEST_MODE: "true",
     CRM_API_KEY: API_KEY,
+    CRM_TEST_API_KEY: TEST_API_KEY,
     CRM_QUEUE_ENCRYPTION_KEY: ENCRYPTION_KEY,
     UPSTASH_REDIS_REST_URL: store.url,
     UPSTASH_REDIS_REST_TOKEN: STORE_TOKEN,
@@ -117,6 +119,22 @@ before(async () => {
     liveOpen: {
       CRM_TEST_MODE: "false",
       CRM_LIVE_ENQUIRIES: "true",
+      VERCEL_ENV: "production",
+    },
+    liveNoTest: {
+      CRM_TEST_MODE: "false",
+      CRM_LIVE_ENQUIRIES: "true",
+      CRM_TEST_API_KEY: "",
+      VERCEL_ENV: "production",
+    },
+    weakTestKey: {
+      CRM_TEST_MODE: "false",
+      CRM_TEST_API_KEY: "short",
+      VERCEL_ENV: "production",
+    },
+    sharedKey: {
+      CRM_TEST_MODE: "false",
+      CRM_TEST_API_KEY: API_KEY.toUpperCase(),
       VERCEL_ENV: "production",
     },
     previewReal: { CRM_LIVE_ENQUIRIES: "true", VERCEL_ENV: "preview" },
@@ -425,6 +443,8 @@ describe("where it is closed", () => {
     livePush: [503, 503],
     weakKey: [503, 503],
     sameKeys: [503, 503],
+    weakTestKey: [503, 503],
+    sharedKey: [503, 503],
   };
   for (const [name, [endpoint, form]] of Object.entries(closed)) {
     test(name, async () => {
@@ -466,7 +486,7 @@ describe("only dummy enquiries", () => {
   }
 });
 
-describe("live queue", () => {
+describe("production queues", () => {
   const real = (form) =>
     withValues(form, {
       fullName: "Sara Ahmed",
@@ -474,43 +494,112 @@ describe("live queue", () => {
       phone: "+971 55 123 4567",
     });
   const forms = () => [contact(), enquiry(), brochure()];
-  const idsAt = async (site) =>
-    (await pending("", { site })).body.items.map((item) => item.submissionId);
+  const idsAt = async (site, key = API_KEY) =>
+    (await pending("", { site, key })).body.items.map(
+      (item) => item.submissionId,
+    );
+  const send = async (requests, site) => {
+    const statuses = [];
+    for (const request of requests)
+      statuses.push((await submit(request, site)).body.status);
+    return statuses;
+  };
 
   for (const name of ["liveCheck", "liveTypo"]) {
-    test(`${name}: connected, but only dummy enquiries are stored`, async () => {
+    test(`${name}: test enquiries reach the test queue only`, async () => {
       const site = sites[name];
-      assert.deepEqual((await pending("", { site })).body, { items: [] });
-      for (const form of forms()) {
-        assert.deepEqual((await submit(real(form), site)).body, {
-          status: "skipped",
-        });
-      }
+      assert.deepEqual(await send(forms().map(real), site), [
+        "skipped",
+        "skipped",
+        "skipped",
+      ]);
       assert.equal(store.values.size, 0);
 
-      const dummy = contact();
-      assert.equal((await submit(dummy, site)).body.status, "queued");
-      assert.deepEqual(await idsAt(site), [dummy.submissionId]);
-      assert.equal((await ack([dummy.submissionId], { site })).status, 200);
-      assert.deepEqual(await idsAt(site), []);
+      const dummies = forms();
+      const ids = dummies.map((request) => request.submissionId);
+      assert.deepEqual(await send(dummies, site), Array(3).fill("queued"));
+      assert.deepEqual(await send(dummies, site), Array(3).fill("duplicate"));
+      assert.deepEqual(await idsAt(site, TEST_API_KEY), ids);
+      assert.deepEqual(await idsAt(site), [], "the live queue stays empty");
+      assert.ok(
+        [...store.values.keys()].every((key) =>
+          key.startsWith("crm:production-test:"),
+        ),
+      );
+
+      const options = { site, key: TEST_API_KEY };
+      assert.deepEqual((await ack(ids, options)).body, { acknowledged: ids });
+      assert.deepEqual((await ack(ids, options)).body, { acknowledged: ids });
+      assert.deepEqual(await idsAt(site, TEST_API_KEY), []);
+      assert.deepEqual(await send(dummies, site), Array(3).fill("duplicate"));
+      assert.deepEqual(await idsAt(site, TEST_API_KEY), []);
     });
   }
 
-  test("the extra switch does nothing for the test queue", async () => {
-    for (const form of forms()) {
-      const reply = await submit(real(form), sites.previewReal);
-      assert.deepEqual(reply.body, { status: "skipped" });
-    }
-    assert.equal(store.values.size, 0);
+  test("the test credential cannot read or acknowledge real enquiries", async () => {
+    const site = sites.liveOpen;
+    const customer = real(contact());
+    const id = customer.submissionId;
+    assert.deepEqual(await send([customer], site), ["queued"]);
+
+    assert.deepEqual(await idsAt(site, TEST_API_KEY), []);
+    const reply = await ack([id], { site, key: TEST_API_KEY });
+    assert.equal(reply.status, 422);
+    assert.deepEqual(reply.body.acknowledged, []);
+    assert.deepEqual(await idsAt(site), [id], "still waiting for the live key");
   });
 
-  test("with every switch on, all three forms are queued once", async () => {
+  test("the live credential cannot read or acknowledge test enquiries", async () => {
+    const site = sites.liveOpen;
+    const dummy = contact();
+    await send([dummy], site);
+    assert.deepEqual(await idsAt(site), []);
+    assert.equal((await ack([dummy.submissionId], { site })).status, 422);
+    assert.deepEqual(await idsAt(site, TEST_API_KEY), [dummy.submissionId]);
+  });
+
+  test("nothing in the request can choose the other queue", async () => {
+    const site = sites.liveOpen;
+    await send([real(contact())], site);
+    for (const query of [
+      "?namespace=live",
+      "?queue=live",
+      "?limit=25&live=true",
+    ])
+      assert.deepEqual(
+        (await pending(query, { site, key: TEST_API_KEY })).body,
+        { items: [] },
+      );
+    const headers = { "X-Queue": "live", "X-Namespace": "live" };
+    assert.deepEqual(
+      (await pending("", { site, key: TEST_API_KEY, headers })).body,
+      { items: [] },
+    );
+  });
+
+  test("without a test credential, test enquiries are skipped", async () => {
+    const site = sites.liveNoTest;
+    assert.deepEqual(await send(forms(), site), Array(3).fill("skipped"));
+    assert.equal(store.values.size, 0);
+    assert.equal((await pending("", { site, key: TEST_API_KEY })).status, 401);
+  });
+
+  test("the live-only switches do nothing on Preview", async () => {
+    const site = sites.previewReal;
+    assert.deepEqual(
+      await send(forms().map(real), site),
+      Array(3).fill("skipped"),
+    );
+    assert.equal(store.values.size, 0);
+    assert.equal((await pending("", { site, key: TEST_API_KEY })).status, 401);
+  });
+
+  test("with every switch on, real enquiries are queued once", async () => {
     const site = sites.liveOpen;
     const requests = forms().map(real);
-    for (const request of requests) {
-      assert.equal((await submit(request, site)).body.status, "queued");
-      assert.equal((await submit(request, site)).body.status, "duplicate");
-    }
+    const ids = requests.map((request) => request.submissionId);
+    assert.deepEqual(await send(requests, site), Array(3).fill("queued"));
+    assert.deepEqual(await send(requests, site), Array(3).fill("duplicate"));
     const { items } = (await pending("", { site })).body;
     assert.deepEqual(
       items.map(({ formType, name, email }) => [formType, name, email]),
@@ -520,30 +609,41 @@ describe("live queue", () => {
         "sara@customer-mail.ae",
       ]),
     );
-    const ids = requests.map((request) => request.submissionId);
     assert.deepEqual((await ack(ids, { site })).body, { acknowledged: ids });
     assert.deepEqual(await idsAt(site), []);
   });
 
-  test("the credential is still required", async () => {
-    const site = sites.liveOpen;
-    const id = real(contact()).submissionId;
-    assert.equal((await pending("", { site, key: null })).status, 401);
-    assert.equal((await ack([id], { site, key: ENCRYPTION_KEY })).status, 401);
+  test("pausing keeps waiting enquiries available to the live key", async () => {
+    const customer = real(contact());
+    await send([customer], sites.liveOpen);
+    assert.deepEqual(await send([real(contact())], sites.liveCheck), [
+      "skipped",
+    ]);
+    assert.deepEqual(await idsAt(sites.liveCheck), [customer.submissionId]);
+    assert.deepEqual(await idsAt(sites.liveCheck, TEST_API_KEY), []);
   });
 
-  test("live and test entries stay apart, even in one database", async () => {
-    const live = real(contact());
-    await submit(live, sites.liveOpen);
-    const dummy = await queue(contact());
-    assert.deepEqual(await pendingIds(), [dummy]);
-    assert.deepEqual(await idsAt(sites.liveOpen), [live.submissionId]);
-    assert.equal((await ack([live.submissionId])).status, 422);
-    assert.deepEqual(await idsAt(sites.liveOpen), [live.submissionId]);
+  test("a credential is still required", async () => {
+    const site = sites.liveOpen;
+    for (const key of [null, ENCRYPTION_KEY, randomBytes(32).toString("hex")]) {
+      assert.equal((await pending("", { site, key })).status, 401);
+      assert.equal((await ack([randomUUID()], { site, key })).status, 401);
+    }
+  });
+
+  test("Preview and production entries stay apart in one database", async () => {
+    const preview = await queue(contact());
+    const dummy = contact();
+    await send([dummy], sites.liveOpen);
+    assert.deepEqual(await pendingIds(), [preview]);
+    assert.deepEqual(await idsAt(sites.liveOpen, TEST_API_KEY), [
+      dummy.submissionId,
+    ]);
+    assert.deepEqual(await idsAt(sites.liveOpen), []);
   });
 
   test("real details are encrypted in the database", async () => {
-    await submit(real(contact()), sites.liveOpen);
+    await send([real(contact())], sites.liveOpen);
     const stored = JSON.stringify([...store.values]);
     for (const detail of ["Sara", "customer-mail", "123 4567"])
       assert.ok(!stored.includes(detail), detail);
@@ -663,6 +763,7 @@ describe("secrets and personal data", () => {
     for (const { log } of Object.values(sites)) {
       for (const secret of [
         API_KEY,
+        TEST_API_KEY,
         ENCRYPTION_KEY,
         STORE_TOKEN,
         store.url,
@@ -689,7 +790,9 @@ describe("secrets and personal data", () => {
         "utf8",
       );
       assert.ok(
-        !/UPSTASH_|CRM_QUEUE|CRM_LIVE|crm:(test|live):/.test(content),
+        !/UPSTASH_|CRM_QUEUE|CRM_LIVE|CRM_TEST_API|crm:(test|production-test|live):/.test(
+          content,
+        ),
         file.name,
       );
     }

@@ -3,9 +3,9 @@
 **Website:** Afaq Al Manzil Properties, https://www.afaqalmanzilproperties.com
 **Prepared for:** External CRM development team
 **Prepared on:** 23 December 2026
-**Code version:** branch `feature/crm-production-queue`, based on `main` commit `9667fd7`
+**Code version:** branch `feature/crm-production-test-queue`, based on `main` commit `da2fd8c`
 
-This document describes the three lead forms, the server relay and the **queue** from which the CRM collects enquiries ([section 15](#15-test-queue)). You completed the Preview test on 23 December 2026. A live version of the queue is built but switched **off**; [section 13](#13-information-needed-from-the-crm-team) lists what is needed first. Environment variables are listed by name only, and all customer details in the examples are dummy data.
+This document describes the three lead forms, the server relay and the **queue** from which the CRM collects enquiries ([section 15](#15-test-queue)). You completed the Preview test on 23 December 2026. Production has a separate test queue with its own credential, and a live queue that stores **no** real enquiries yet; [section 13](#13-information-needed-from-the-crm-team) lists what is needed first. Environment variables are listed by name only, and all customer details in the examples are dummy data.
 
 ## Contents
 
@@ -985,7 +985,7 @@ A lead counts as delivered only when the CRM's documented success response is re
 
 For the test queue, see [section 15](#15-test-queue). Sending enquiries directly to the CRM is not used, because your hosting requires a sign-in.
 
-**Environment variable names:** `CRM_INTEGRATION_ENABLED`, `CRM_TEST_MODE`, `CRM_LIVE_ENQUIRIES`, `CRM_API_URL`, `CRM_API_KEY`, `CRM_QUEUE_ENCRYPTION_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+**Environment variable names:** `CRM_INTEGRATION_ENABLED`, `CRM_TEST_MODE`, `CRM_LIVE_ENQUIRIES`, `CRM_API_URL`, `CRM_API_KEY`, `CRM_TEST_API_KEY`, `CRM_QUEUE_ENCRYPTION_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
 
 ---
 
@@ -999,11 +999,12 @@ For the test queue, see [section 15](#15-test-queue). Sending enquiries directly
 | Canonical v2 conversion for all three forms | Built and tested locally |
 | Encrypted test queue | Built and tested with Upstash on the Preview |
 | `/api/crm/pending` and `/api/crm/ack` | Tested by you on the Preview: 3 collected, 3 acknowledged, 0 left |
-| Live queue | Built and tested locally. **Off**, and not published |
+| Production test queue | Built and tested locally. Not published yet |
+| Live queue | Published. Stores **no** real enquiries |
 | Real enquiries to the CRM | **Disabled** |
-| Production website | Contains the test queue's code, switched off. The test queue refuses to run there |
+| Production website | Connection check on. Real enquiries go by email only |
 
-**Test results, 23 December 2026:** 101 of 101 automated tests passed: 43 for the relay and EmailJS, and 58 for the queue. The queue tests cover the live queue's switches, the format of all three forms, empty queue, batches, repeated, unknown and malformed acknowledgements, missing and wrong credentials, simultaneous requests, restarts, real-customer blocking, encryption, expiry, database failure and credential exposure. Type checks, ESLint, formatting and the production build also passed.
+**Test results, 23 December 2026:** 108 of 108 automated tests passed: 43 for the relay and EmailJS, and 65 for the queue. The queue tests cover the separation of the production test and live queues, the live queue's switches, the format of all three forms, empty queue, batches, repeated, unknown and malformed acknowledgements, missing and wrong credentials, simultaneous requests, restarts, real-customer blocking, encryption, expiry, database failure and credential exposure. Type checks, ESLint, formatting and the production build also passed.
 
 In a real browser, all three forms were submitted with dummy data and EmailJS intercepted. The enquiries were then collected and acknowledged with a temporary credential. This browser check was done before the final format change, which the automated tests cover.
 
@@ -1112,12 +1113,17 @@ An enquiry is queued only if **both** are true. Anything else is skipped, and it
 
 The test queue also refuses to run on the production website.
 
-### Live queue (off)
+### Production queues
 
-The live queue uses the same endpoints, formats and errors on `https://www.afaqalmanzilproperties.com`, with these differences:
+Production uses the same endpoints, formats and errors on `https://www.afaqalmanzilproperties.com`, and needs no `x-vercel-protection-bypass` header. It has two separate queues, and the Bearer credential alone decides which one opens:
 
-- It has its own database, credential and encryption key, and needs no `x-vercel-protection-bypass` header.
-- It is switched on in two stages. First you can connect, but only dummy enquiries are stored. Real enquiries follow only after the activation is agreed.
+| Queue | Stores | Credential |
+|---|---|---|
+| **Production test** | Dummy enquiries only | Test-only credential |
+| **Live** (no real enquiries yet) | Real enquiries, after the activation is agreed | Live credential |
+
+- Neither credential can read or acknowledge the other queue's enquiries. IDs from the other queue are answered like unknown IDs, with `422`.
+- Nothing else in a request can choose a queue.
 - An enquiry not collected within 7 days is deleted from the queue. Its email is not affected.
 
 ### Addresses
@@ -1127,7 +1133,7 @@ https://afaq-properties-git-test-crm-queue-contract-hush-lushs-projects.vercel.a
 https://afaq-properties-git-test-crm-queue-contract-hush-lushs-projects.vercel.app/api/crm/ack
 ```
 
-They always point to the newest version of the test branch. The live website's endpoints are closed and return `404`.
+They always point to the newest version of the test branch. They no longer work once the test settings are removed from the Preview. For production, use the same paths on `https://www.afaqalmanzilproperties.com`.
 
 ### Authentication
 

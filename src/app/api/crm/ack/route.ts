@@ -40,6 +40,7 @@ export async function POST(request: Request) {
     console.info(
       "[crm] ack",
       JSON.stringify({
+        namespace: settings.namespace,
         acknowledged: result.acknowledged,
         unknown: result.unknown.length,
         malformed: malformed.length,
