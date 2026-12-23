@@ -52,7 +52,6 @@ export function openQueue(
   }
 
   const { settings, contract } = config.transport;
-  if (!contract) return { refusal: fail("not_configured", 503) };
 
   const credential = contract.getCredential(request);
   if (!credential || !isSameSecret(credential, settings.apiKey)) {
