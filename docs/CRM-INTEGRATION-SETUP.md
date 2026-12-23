@@ -2,7 +2,7 @@
 
 For the website team. It covers running, testing, switching on and switching off the CRM relay. The document for the CRM team is `CRM-INTEGRATION-HANDOVER.md`.
 
-**Current state:** the relay and test queue are in the live website's code, switched **off**. The branch `test/crm-queue-contract` has the CRM team's confirmed format and a Preview deployment. The queue there starts working once steps 1–4 of [Test queue](#test-queue) are done.
+**Current state:** the relay and test queue are in the live website's code, switched **off**. The CRM team completed the Preview test on 23 December 2026: three dummy enquiries were collected and acknowledged. The live queue is on the branch `feature/crm-production-queue`, also off. See [Going live](#going-live).
 
 ## How it works
 
@@ -11,7 +11,7 @@ Each form sends its EmailJS email as before. It also posts a copy to `POST /api/
 | File | Purpose |
 |---|---|
 | `src/app/api/crm/enquiry/route.ts` | Receives enquiries from the forms |
-| `src/app/api/crm/pending/route.ts` | The CRM collects queued test enquiries here |
+| `src/app/api/crm/pending/route.ts` | The CRM collects queued enquiries here |
 | `src/app/api/crm/ack/route.ts` | The CRM confirms what it has stored here |
 | `src/lib/crm/queue/contract.ts` | Official request and reply format of those two endpoints |
 | `src/lib/crm/queue/canonical.ts` | Converts an enquiry to the CRM's v2 format |
@@ -35,8 +35,9 @@ Each form sends its EmailJS email as before. It also posts a copy to `POST /api/
 | `CRM_INTEGRATION_ENABLED` | `false` | Only the exact value `true` turns the relay on |
 | `CRM_TEST_MODE` | `true` | Only the exact value `false` allows live mode |
 | `CRM_API_URL` | Empty | The API address from the CRM team. The preview website is not the API |
-| `CRM_API_KEY` | Empty | Secret shared with the CRM. For the test queue: 64 hex characters |
-| `UPSTASH_REDIS_REST_URL` | Empty | Database address. Filling it in turns on the test queue |
+| `CRM_LIVE_ENQUIRIES` | `false` | Only the exact value `true` lets the live queue store real enquiries. Has no effect in test mode |
+| `CRM_API_KEY` | Empty | Secret shared with the CRM. For the queue: 64 hex characters |
+| `UPSTASH_REDIS_REST_URL` | Empty | Database address. Filling it in turns on the queue |
 | `UPSTASH_REDIS_REST_TOKEN` | Empty | Database secret |
 | `CRM_QUEUE_ENCRYPTION_KEY` | Empty | Secret, 64 hex characters, different from `CRM_API_KEY`. Never share it |
 
@@ -46,7 +47,7 @@ These combine into three modes:
 |---|---|---|
 | **Disabled** | Enabled is not `true` | Emails only. The relay replies `disabled` without reading the enquiry |
 | **Test** | Enabled `true`, test mode anything except `false` | Only dummy email addresses are processed; real customers are skipped |
-| **Live** | Enabled `true`, test mode `false` | Every valid enquiry goes to the CRM. Refused until the contract is added |
+| **Live** | Enabled `true`, test mode `false` | Production only. The queue stores dummy enquiries, and real ones only with `CRM_LIVE_ENQUIRIES=true` |
 
 In test mode with the `UPSTASH_…` settings, dummy enquiries go to the [test queue](#test-queue), and `CRM_API_URL` must be empty. Without them, the destination depends on `CRM_API_URL`:
 
@@ -136,7 +137,7 @@ Under **Settings → Environment Variables**, choose **Preview only**, limited t
 | `UPSTASH_REDIS_REST_URL` | From Upstash | No |
 | `UPSTASH_REDIS_REST_TOKEN` | From Upstash | Yes |
 
-Never add these to Production. The queue refuses to run there even if you do.
+Never add these to Production. It needs its own database and secrets, and the test queue refuses to run there.
 
 ### 4. Deploy and share
 
@@ -190,22 +191,46 @@ Merging to `main` publishes the website automatically.
 
 ## Going live
 
-Needs the owner's **separate** approval **and further development**. The queue accepts dummy enquiries only, and live mode refuses to run. A live queue needs its own database, secrets and retention period, and a paid or longer-lived database plan should be considered. Check first:
+Needs the owner's **separate** approval. The live queue is a second mode of the same queue. It is off by default and runs only on the production website.
 
-- [ ] Live queue developed, and tested with the CRM team
-- [ ] CRM team confirmed the mapping
-- [ ] Privacy Policy mentions the CRM, after a legal check
+| Stage | Production settings | What happens |
+|---|---|---|
+| **Off** (today) | None | Endpoints return `404`. Emails only |
+| **1. Connection check** | `CRM_INTEGRATION_ENABLED=true`, `CRM_TEST_MODE=false` and the four queue settings | The CRM can connect. Only dummy enquiries are stored; real customers are skipped |
+| **2. Live** | Stage 1, plus `CRM_LIVE_ENQUIRIES=true` | Every valid enquiry is stored for the CRM |
+
+Test and live entries use different names in the database, so they never mix. Even so, use a separate database.
+
+### Before stage 1
+
+- [ ] This code is merged and published, with the owner's approval
+- [ ] New Upstash database for production, not the test one. Choose a plan that is not deleted when unused
+- [ ] New `CRM_API_KEY` and `CRM_QUEUE_ENCRYPTION_KEY`, created as in [Test queue](#test-queue), step 2
+- [ ] `CRM_API_KEY` sent to the CRM team by one-time link. No bypass secret is needed
+
+### Stage 1: connection check
+
+1. Add the settings for **Production only**. Leave `CRM_API_URL` and `CRM_LIVE_ENQUIRIES` out. Redeploy.
+2. The CRM team calls `https://www.afaqalmanzilproperties.com/api/crm/pending` with only the `Authorization` header, and should receive `{"items":[]}`.
+3. Submit the three forms with `TEST` names and `@example.com` addresses. The CRM collects and acknowledges them.
+4. Ask for the CRM's automatic requests to run for a day, and check that Vercel's bot protection does not block them.
+
+### Before stage 2
+
+- [ ] CRM team confirmed the mapping, the `422` reply and how often it collects
+- [ ] Owner accepts the 7-day retention and the limit of 500 waiting enquiries
+- [ ] Privacy Policy mentions the CRM and the queue, after a legal check
 - [ ] Hosting plan reviewed: the project is on Vercel Hobby, which is for personal or non-commercial use
 - [ ] Firewall rule added (below)
 - [ ] Someone is responsible for checking failed leads
+- [ ] Owner and CRM team agreed the activation in writing
 
-Then:
+### Stage 2: live
 
-1. Add the live settings and a **new** credential for Production.
-2. Set `CRM_INTEGRATION_ENABLED=true` and `CRM_TEST_MODE=false` for Production.
-3. Redeploy.
-4. Submit one test enquiry per form, and confirm both the email and the CRM lead. Live mode forwards every valid enquiry, so delete these leads afterwards.
-5. Compare enquiry emails with CRM leads daily for two weeks.
+1. Set `CRM_LIVE_ENQUIRIES=true` for **Production only** and redeploy.
+2. Compare enquiry emails with CRM leads daily for two weeks. An enquiry whose phone number has fewer than 7 or more than 15 digits is refused by the CRM's format: the email arrives, and the log shows `"outcome":"invalid"`.
+
+**To pause,** set `CRM_LIVE_ENQUIRIES=false` and redeploy. New real enquiries are no longer stored, and the CRM can still collect those already waiting.
 
 **Firewall rule.** The relay allows 10 requests per 10 minutes from one IP address, but each server instance counts separately. In Vercel, also add a rate-limiting rule under **Firewall** for the path `/api/crm/enquiry`: 10 requests, 10-minute window, counted by IP address. Hobby allows one such rule.
 

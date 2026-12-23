@@ -16,21 +16,30 @@ function parseUrl(value: string): URL | null {
 }
 
 /**
- * Test queue: enquiries wait in a database until the CRM collects them.
+ * Enquiries wait in a database until the CRM collects them. The test queue
+ * runs anywhere except production, and the live queue only on production.
  * Problems name the setting only, never its value.
  */
-function getQueueConfig(rawUrl: string, storeToken: string): CrmConfig {
+function getQueueConfig(
+  mode: "test" | "live",
+  rawUrl: string,
+  storeToken: string,
+): CrmConfig {
   const encryptionKey = process.env.CRM_QUEUE_ENCRYPTION_KEY?.trim() ?? "";
   const apiKey = process.env.CRM_API_KEY?.trim() ?? "";
   const url = parseUrl(rawUrl);
   const isLoopback = url !== null && LOOPBACK_HOSTS.has(url.hostname);
 
   const problems: string[] = [];
-  // Real visitors use the production website, so it can never fill the queue.
-  if (process.env.VERCEL_ENV === "production")
+  // Real visitors use the production website, so the test queue is kept off it,
+  // and test deployments can never open the queue that holds real customers.
+  const isProduction = process.env.VERCEL_ENV === "production";
+  if (mode === "test" && isProduction)
     problems.push("the test queue is not allowed on the production website");
+  if (mode === "live" && !isProduction)
+    problems.push("the live queue is only allowed on the production website");
   if (process.env.CRM_API_URL?.trim())
-    problems.push("CRM_API_URL must be empty when the test queue is used");
+    problems.push("CRM_API_URL must be empty when the queue is used");
   if (!url || (url.protocol !== "https:" && !isLoopback))
     problems.push("UPSTASH_REDIS_REST_URL must be an https address");
   if (!storeToken) problems.push("UPSTASH_REDIS_REST_TOKEN is missing");
@@ -44,10 +53,18 @@ function getQueueConfig(rawUrl: string, storeToken: string): CrmConfig {
   if (problems.length > 0 || !url) return { mode: "misconfigured", problems };
 
   return {
-    mode: "test",
+    mode,
     transport: {
       kind: "queue",
-      settings: { storeUrl: url.origin, storeToken, encryptionKey, apiKey },
+      acceptsRealEnquiries:
+        mode === "live" && process.env.CRM_LIVE_ENQUIRIES?.trim() === "true",
+      settings: {
+        namespace: mode,
+        storeUrl: url.origin,
+        storeToken,
+        encryptionKey,
+        apiKey,
+      },
       contract: officialQueueContract,
     },
   };
@@ -59,6 +76,8 @@ function getQueueConfig(rawUrl: string, storeToken: string): CrmConfig {
  * - Off unless CRM_INTEGRATION_ENABLED is exactly "true".
  * - Test mode unless CRM_TEST_MODE is exactly "false", so a missing or
  *   mistyped value can never switch on live delivery.
+ * - The live queue stores dummy enquiries only, until CRM_LIVE_ENQUIRIES is
+ *   exactly "true". That allows a safe check of the production settings.
  */
 export function getCrmConfig(): CrmConfig {
   if (process.env.CRM_INTEGRATION_ENABLED?.trim() !== "true") {
@@ -71,8 +90,8 @@ export function getCrmConfig(): CrmConfig {
 
   const storeUrl = process.env.UPSTASH_REDIS_REST_URL?.trim() ?? "";
   const storeToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ?? "";
-  if (mode === "test" && (storeUrl || storeToken)) {
-    return getQueueConfig(storeUrl, storeToken);
+  if (storeUrl || storeToken) {
+    return getQueueConfig(mode, storeUrl, storeToken);
   }
 
   if (mode === "test" && !rawUrl) {

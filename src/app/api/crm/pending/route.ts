@@ -4,7 +4,7 @@ import { readPending } from "@/lib/crm/queue/store";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 
-/** Lets the CRM collect queued test enquiries. Collecting removes nothing. */
+/** Lets the CRM collect queued enquiries. Collecting removes nothing. */
 export async function GET(request: Request) {
   const access = openQueue(request);
   if ("refusal" in access) return access.refusal;

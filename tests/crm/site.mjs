@@ -27,6 +27,7 @@ export async function startSite(env) {
         ...process.env,
         CRM_INTEGRATION_ENABLED: "",
         CRM_TEST_MODE: "",
+        CRM_LIVE_ENQUIRIES: "",
         CRM_API_URL: "",
         CRM_API_KEY: "",
         CRM_QUEUE_ENCRYPTION_KEY: "",

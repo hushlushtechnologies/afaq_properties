@@ -3,9 +3,9 @@
 **Website:** Afaq Al Manzil Properties, https://www.afaqalmanzilproperties.com
 **Prepared for:** External CRM development team
 **Prepared on:** 23 December 2026
-**Code version:** branch `test/crm-queue-contract`, commit `db82fa1`, based on `main` commit `6e692e0`
+**Code version:** branch `feature/crm-production-queue`, based on `main` commit `9667fd7`
 
-This document describes the three lead forms, the server relay and the **test queue** from which the CRM collects dummy enquiries ([section 15](#15-test-queue)). The queue is built and tested on a local computer. Its two CRM endpoints use your confirmed format. They answer once the website owner adds the test settings; see [section 13](#13-information-needed-from-the-crm-team) for what is left. Live forwarding is **off**. Environment variables are listed by name only, and all customer details in the examples are dummy data.
+This document describes the three lead forms, the server relay and the **queue** from which the CRM collects enquiries ([section 15](#15-test-queue)). You completed the Preview test on 23 December 2026. A live version of the queue is built but switched **off**; [section 13](#13-information-needed-from-the-crm-team) lists what is needed first. Environment variables are listed by name only, and all customer details in the examples are dummy data.
 
 ## Contents
 
@@ -969,9 +969,9 @@ The website uses this structure internally. **The CRM does not receive it:** the
 | `200` | `{"status":"disabled"}` | Integration is off |
 | `200` | `{"status":"delivered"}` | The CRM (or the local mock) confirmed the lead |
 | `200` | `{"status":"simulated"}` | Test mode with no CRM address; nothing was sent |
-| `200` | `{"status":"queued"}` | Stored in the test queue |
+| `200` | `{"status":"queued"}` | Stored in the queue |
 | `200` | `{"status":"duplicate"}` | Same `submissionId` already in progress or delivered |
-| `200` | `{"status":"skipped"}` | Spam, or not a dummy enquiry in test mode |
+| `200` | `{"status":"skipped"}` | Spam, or a real enquiry while only dummy ones are accepted |
 | `400` | `{"status":"error","code":"invalid_enquiry","fields":["values.email"]}` | Invalid data; `invalid_json` for unreadable JSON |
 | `403`, `413`, `415`, `429` | `{"status":"error","code":"…"}` | `forbidden_origin`, `payload_too_large`, `unsupported_media_type`, `rate_limited` |
 | `409` | `{"status":"error","code":"submission_conflict"}` | Same `submissionId` with different details; the first version is kept |
@@ -985,7 +985,7 @@ A lead counts as delivered only when the CRM's documented success response is re
 
 For the test queue, see [section 15](#15-test-queue). Sending enquiries directly to the CRM is not used, because your hosting requires a sign-in.
 
-**Environment variable names:** `CRM_INTEGRATION_ENABLED`, `CRM_TEST_MODE`, `CRM_API_URL`, `CRM_API_KEY`, `CRM_QUEUE_ENCRYPTION_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+**Environment variable names:** `CRM_INTEGRATION_ENABLED`, `CRM_TEST_MODE`, `CRM_LIVE_ENQUIRIES`, `CRM_API_URL`, `CRM_API_KEY`, `CRM_QUEUE_ENCRYPTION_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
 
 ---
 
@@ -997,14 +997,15 @@ For the test queue, see [section 15](#15-test-queue). Sending enquiries directly
 | All three forms connected | Built and tested locally |
 | EmailJS | Unchanged and still working independently |
 | Canonical v2 conversion for all three forms | Built and tested locally |
-| Encrypted test queue | Built and tested with a local stand-in database, not yet with Upstash itself |
-| `/api/crm/pending` and `/api/crm/ack` | Built with your confirmed format. On the Preview, but switched off until its settings are added |
-| Live delivery | **Disabled** |
-| Production website | Contains this code, switched off. The test queue refuses to run there |
+| Encrypted test queue | Built and tested with Upstash on the Preview |
+| `/api/crm/pending` and `/api/crm/ack` | Tested by you on the Preview: 3 collected, 3 acknowledged, 0 left |
+| Live queue | Built and tested locally. **Off**, and not published |
+| Real enquiries to the CRM | **Disabled** |
+| Production website | Contains the test queue's code, switched off. The test queue refuses to run there |
 
-**Test results, 23 December 2026:** 89 of 89 automated tests passed: 43 for the relay and EmailJS, and 46 for the queue. The queue tests cover the format of all three forms, empty queue, batches, repeated, unknown and malformed acknowledgements, missing and wrong credentials, simultaneous requests, restarts, real-customer blocking, encryption, expiry, database failure and credential exposure. Type checks, ESLint, formatting and the production build also passed.
+**Test results, 23 December 2026:** 101 of 101 automated tests passed: 43 for the relay and EmailJS, and 58 for the queue. The queue tests cover the live queue's switches, the format of all three forms, empty queue, batches, repeated, unknown and malformed acknowledgements, missing and wrong credentials, simultaneous requests, restarts, real-customer blocking, encryption, expiry, database failure and credential exposure. Type checks, ESLint, formatting and the production build also passed.
 
-In a real browser, all three forms were submitted with dummy data and EmailJS intercepted. The enquiries were then collected and acknowledged with a temporary credential. This browser check was done before the final format change, which the automated tests cover. No request has been sent to the real CRM.
+In a real browser, all three forms were submitted with dummy data and EmailJS intercepted. The enquiries were then collected and acknowledged with a temporary credential. This browser check was done before the final format change, which the automated tests cover.
 
 ---
 
@@ -1016,13 +1017,10 @@ Your document of 23 December 2026 answered the field names, limits, accepted val
 
 You have since confirmed the Bearer credential and the replies of both endpoints.
 
-**Needed for testing**
-
-1. **Rejected IDs:** please confirm the `422` reply in [section 15](#15-test-queue). Your contract says to report the failure, but not how.
-2. **Vercel sign-in:** please confirm your adapter can send the header `x-vercel-protection-bypass` as well as `Authorization`. The Preview cannot be reached without it.
-
 **Needed before go-live**
 
+1. **Rejected IDs:** please confirm the `422` reply in [section 15](#15-test-queue). Your contract says to report the failure, but not how.
+2. A production adapter that uses its own key, separate from the test key. Production needs no bypass header.
 3. How properties are identified, and who maintains the mapping to the website's IDs.
 4. How duplicate customers are detected and merged.
 5. How often the CRM will collect enquiries.
@@ -1112,7 +1110,15 @@ An enquiry is queued only if **both** are true. Anything else is skipped, and it
 - The email ends in `example.com`, `example.net`, `example.org`, `.test`, `.example` or `.invalid`.
 - The name starts with the word `TEST`.
 
-The queue also refuses to run on the production website.
+The test queue also refuses to run on the production website.
+
+### Live queue (off)
+
+The live queue uses the same endpoints, formats and errors on `https://www.afaqalmanzilproperties.com`, with these differences:
+
+- It has its own database, credential and encryption key, and needs no `x-vercel-protection-bypass` header.
+- It is switched on in two stages. First you can connect, but only dummy enquiries are stored. Real enquiries follow only after the activation is agreed.
+- An enquiry not collected within 7 days is deleted from the queue. Its email is not affected.
 
 ### Addresses
 
