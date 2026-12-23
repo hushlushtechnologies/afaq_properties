@@ -74,13 +74,15 @@ export interface CrmContract {
   isDelivered(status: number, body: unknown): boolean;
 }
 
-/** Server-only settings of the test queue. All but the address are secret. */
+/** Server-only settings of the queue. All but the first two are secret. */
 export interface CrmQueueSettings {
+  /** Part of every database key, so test and live entries can never mix. */
+  namespace: "test" | "live";
   storeUrl: string;
   storeToken: string;
   /** Encrypts enquiries before they are stored. Never shared with the CRM. */
   encryptionKey: string;
-  /** The test credential the CRM must present. */
+  /** The credential the CRM must present. */
   apiKey: string;
 }
 
@@ -105,6 +107,8 @@ export type CrmTransport =
   | { kind: "simulated" }
   | {
       kind: "queue";
+      /** False: only dummy enquiries are stored. True only on production. */
+      acceptsRealEnquiries: boolean;
       settings: CrmQueueSettings;
       contract: CrmQueueContract;
     }

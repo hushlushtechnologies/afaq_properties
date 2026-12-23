@@ -7,7 +7,7 @@ export const maxDuration = 15;
 
 const submissionId = z.uuid();
 
-/** Lets the CRM confirm which test enquiries it has stored. */
+/** Lets the CRM confirm which enquiries it has stored. */
 export async function POST(request: Request) {
   const access = openQueue(request);
   if ("refusal" in access) return access.refusal;

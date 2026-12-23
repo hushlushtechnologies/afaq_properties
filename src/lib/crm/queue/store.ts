@@ -6,14 +6,16 @@ import { decrypt, encrypt } from "@/lib/crm/queue/encryption";
 const STORE_TIMEOUT_MS = 5_000;
 const READ_CHUNK = 50;
 
-/** Test entries delete themselves after 7 days, acknowledged or not. */
+/** Entries delete themselves after 7 days, acknowledged or not. */
 export const RETENTION_SECONDS = 7 * 24 * 60 * 60;
-/** A safety limit, so a runaway test cannot fill the free database. */
+/** A safety limit, so runaway submissions cannot fill the database. */
 export const MAX_PENDING = 500;
 
-const PENDING_KEY = "crm:test:pending";
-const itemKey = (id: string) => `crm:test:item:${id}`;
-const ackKey = (id: string) => `crm:test:ack:${id}`;
+const getKeys = ({ namespace }: CrmQueueSettings) => ({
+  pending: `crm:${namespace}:pending`,
+  item: (id: string) => `crm:${namespace}:item:${id}`,
+  ack: (id: string) => `crm:${namespace}:ack:${id}`,
+});
 
 type Command = (string | number)[];
 
@@ -65,10 +67,11 @@ export async function enqueue(
   submissionId: string,
   canonicalJson: string,
 ): Promise<EnqueueResult> {
+  const keys = getKeys(settings);
   const now = Date.now();
   const [, waiting] = await run(settings, [
-    ["ZREMRANGEBYSCORE", PENDING_KEY, "-inf", now - RETENTION_SECONDS * 1000],
-    ["ZCARD", PENDING_KEY],
+    ["ZREMRANGEBYSCORE", keys.pending, "-inf", now - RETENTION_SECONDS * 1000],
+    ["ZCARD", keys.pending],
   ]);
   if (Number(waiting) >= MAX_PENDING) return "full";
 
@@ -79,21 +82,21 @@ export async function enqueue(
   const [created, , stored, acknowledgedAt] = await run(settings, [
     [
       "SET",
-      itemKey(submissionId),
+      keys.item(submissionId),
       JSON.stringify(item),
       "NX",
       "EX",
       RETENTION_SECONDS,
     ],
-    ["ZADD", PENDING_KEY, "NX", now, submissionId],
-    ["GET", itemKey(submissionId)],
-    ["GET", ackKey(submissionId)],
+    ["ZADD", keys.pending, "NX", now, submissionId],
+    ["GET", keys.item(submissionId)],
+    ["GET", keys.ack(submissionId)],
   ]);
 
   // Already collected by the CRM: a late retry must not queue it again.
   // readPending() also ignores acknowledged IDs, in case this step fails.
   if (acknowledgedAt !== null) {
-    await run(settings, [["ZREM", PENDING_KEY, submissionId]]);
+    await run(settings, [["ZREM", keys.pending, submissionId]]);
   }
   if (created !== null) return "queued";
 
@@ -113,20 +116,21 @@ export async function readPending(
   settings: CrmQueueSettings,
   limit: number,
 ): Promise<{ submissions: unknown[]; unreadable: number }> {
+  const keys = getKeys(settings);
   const submissions: unknown[] = [];
   const stale: string[] = [];
   let unreadable = 0;
 
   for (let start = 0; submissions.length < limit; start += READ_CHUNK) {
     const [range] = await run(settings, [
-      ["ZRANGE", PENDING_KEY, start, start + READ_CHUNK - 1],
+      ["ZRANGE", keys.pending, start, start + READ_CHUNK - 1],
     ]);
     const ids = range as string[];
     if (ids.length === 0) break;
 
     const [items, acks] = (await run(settings, [
-      ["MGET", ...ids.map(itemKey)],
-      ["MGET", ...ids.map(ackKey)],
+      ["MGET", ...ids.map(keys.item)],
+      ["MGET", ...ids.map(keys.ack)],
     ])) as (string | null)[][];
 
     for (const [index, id] of ids.entries()) {
@@ -144,7 +148,7 @@ export async function readPending(
   }
 
   // Expired or already acknowledged entries only need tidying up.
-  if (stale.length > 0) await run(settings, [["ZREM", PENDING_KEY, ...stale]]);
+  if (stale.length > 0) await run(settings, [["ZREM", keys.pending, ...stale]]);
   return { submissions, unreadable };
 }
 
@@ -158,10 +162,11 @@ export async function acknowledge(
   ids: string[],
 ): Promise<{ acknowledged: string[]; unknown: string[] }> {
   if (ids.length === 0) return { acknowledged: [], unknown: [] };
+  const keys = getKeys(settings);
 
   const [items, acks] = (await run(settings, [
-    ["MGET", ...ids.map(itemKey)],
-    ["MGET", ...ids.map(ackKey)],
+    ["MGET", ...ids.map(keys.item)],
+    ["MGET", ...ids.map(keys.ack)],
   ])) as (string | null)[][];
   const isKnown = (index: number) =>
     items[index] !== null || acks[index] !== null;
@@ -173,13 +178,13 @@ export async function acknowledge(
     await run(settings, [
       ...acknowledged.map((id) => [
         "SET",
-        ackKey(id),
+        keys.ack(id),
         now,
         "NX",
         "EX",
         RETENTION_SECONDS,
       ]),
-      ["ZREM", PENDING_KEY, ...acknowledged],
+      ["ZREM", keys.pending, ...acknowledged],
     ]);
   }
   return { acknowledged, unknown };

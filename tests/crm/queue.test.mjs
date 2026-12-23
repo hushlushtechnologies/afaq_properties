@@ -87,7 +87,39 @@ before(async () => {
     queue: {},
     second: {},
     disabled: { CRM_INTEGRATION_ENABLED: "false" },
-    live: { CRM_TEST_MODE: "false" },
+    // Every mix of switches that must not open the live queue.
+    live: { CRM_TEST_MODE: "false", CRM_LIVE_ENQUIRIES: "true" },
+    livePreview: {
+      CRM_TEST_MODE: "false",
+      CRM_LIVE_ENQUIRIES: "true",
+      VERCEL_ENV: "preview",
+    },
+    productionTest: { CRM_LIVE_ENQUIRIES: "true", VERCEL_ENV: "production" },
+    liveOff: {
+      CRM_INTEGRATION_ENABLED: "false",
+      CRM_TEST_MODE: "false",
+      CRM_LIVE_ENQUIRIES: "true",
+      VERCEL_ENV: "production",
+    },
+    livePush: {
+      CRM_TEST_MODE: "false",
+      CRM_LIVE_ENQUIRIES: "true",
+      CRM_API_URL: "https://crm.invalid/leads",
+      VERCEL_ENV: "production",
+    },
+    // Production settings in place, real enquiries not approved yet.
+    liveCheck: { CRM_TEST_MODE: "false", VERCEL_ENV: "production" },
+    liveTypo: {
+      CRM_TEST_MODE: "false",
+      CRM_LIVE_ENQUIRIES: "TRUE",
+      VERCEL_ENV: "production",
+    },
+    liveOpen: {
+      CRM_TEST_MODE: "false",
+      CRM_LIVE_ENQUIRIES: "true",
+      VERCEL_ENV: "production",
+    },
+    previewReal: { CRM_LIVE_ENQUIRIES: "true", VERCEL_ENV: "preview" },
     production: { VERCEL_ENV: "production" },
     productionOff: {
       CRM_INTEGRATION_ENABLED: "false",
@@ -386,7 +418,11 @@ describe("where it is closed", () => {
     disabled: [404, 200],
     productionOff: [404, 200],
     live: [503, 503],
+    livePreview: [503, 503],
     production: [503, 503],
+    productionTest: [503, 503],
+    liveOff: [404, 200],
+    livePush: [503, 503],
     weakKey: [503, 503],
     sameKeys: [503, 503],
   };
@@ -428,6 +464,99 @@ describe("only dummy enquiries", () => {
       assert.equal(store.values.size, 0);
     });
   }
+});
+
+describe("live queue", () => {
+  const real = (form) =>
+    withValues(form, {
+      fullName: "Sara Ahmed",
+      email: "sara@customer-mail.ae",
+      phone: "+971 55 123 4567",
+    });
+  const forms = () => [contact(), enquiry(), brochure()];
+  const idsAt = async (site) =>
+    (await pending("", { site })).body.items.map((item) => item.submissionId);
+
+  for (const name of ["liveCheck", "liveTypo"]) {
+    test(`${name}: connected, but only dummy enquiries are stored`, async () => {
+      const site = sites[name];
+      assert.deepEqual((await pending("", { site })).body, { items: [] });
+      for (const form of forms()) {
+        assert.deepEqual((await submit(real(form), site)).body, {
+          status: "skipped",
+        });
+      }
+      assert.equal(store.values.size, 0);
+
+      const dummy = contact();
+      assert.equal((await submit(dummy, site)).body.status, "queued");
+      assert.deepEqual(await idsAt(site), [dummy.submissionId]);
+      assert.equal((await ack([dummy.submissionId], { site })).status, 200);
+      assert.deepEqual(await idsAt(site), []);
+    });
+  }
+
+  test("the extra switch does nothing for the test queue", async () => {
+    for (const form of forms()) {
+      const reply = await submit(real(form), sites.previewReal);
+      assert.deepEqual(reply.body, { status: "skipped" });
+    }
+    assert.equal(store.values.size, 0);
+  });
+
+  test("with every switch on, all three forms are queued once", async () => {
+    const site = sites.liveOpen;
+    const requests = forms().map(real);
+    for (const request of requests) {
+      assert.equal((await submit(request, site)).body.status, "queued");
+      assert.equal((await submit(request, site)).body.status, "duplicate");
+    }
+    const { items } = (await pending("", { site })).body;
+    assert.deepEqual(
+      items.map(({ formType, name, email }) => [formType, name, email]),
+      ["contact", "property", "brochure"].map((formType) => [
+        formType,
+        "Sara Ahmed",
+        "sara@customer-mail.ae",
+      ]),
+    );
+    const ids = requests.map((request) => request.submissionId);
+    assert.deepEqual((await ack(ids, { site })).body, { acknowledged: ids });
+    assert.deepEqual(await idsAt(site), []);
+  });
+
+  test("the credential is still required", async () => {
+    const site = sites.liveOpen;
+    const id = real(contact()).submissionId;
+    assert.equal((await pending("", { site, key: null })).status, 401);
+    assert.equal((await ack([id], { site, key: ENCRYPTION_KEY })).status, 401);
+  });
+
+  test("live and test entries stay apart, even in one database", async () => {
+    const live = real(contact());
+    await submit(live, sites.liveOpen);
+    const dummy = await queue(contact());
+    assert.deepEqual(await pendingIds(), [dummy]);
+    assert.deepEqual(await idsAt(sites.liveOpen), [live.submissionId]);
+    assert.equal((await ack([live.submissionId])).status, 422);
+    assert.deepEqual(await idsAt(sites.liveOpen), [live.submissionId]);
+  });
+
+  test("real details are encrypted in the database", async () => {
+    await submit(real(contact()), sites.liveOpen);
+    const stored = JSON.stringify([...store.values]);
+    for (const detail of ["Sara", "customer-mail", "123 4567"])
+      assert.ok(!stored.includes(detail), detail);
+  });
+
+  test("an enquiry the CRM would refuse is logged without details", async () => {
+    const site = sites.liveOpen;
+    const request = withValues(real(contact()), { phone: "call-me-please" });
+    assert.equal((await submit(request, site)).status, 400);
+    assert.match(site.log, /"outcome":"invalid"/);
+    assert.ok(site.log.includes(request.submissionId));
+    assert.ok(!site.log.includes("call-me-please"));
+  });
 });
 
 describe("storage", () => {
@@ -540,6 +669,8 @@ describe("secrets and personal data", () => {
         "example.com",
         "Test Contact",
         "+971",
+        "Sara",
+        "customer-mail",
       ])
         assert.ok(!log.includes(secret), `found "${secret}" in the logs`);
     }
@@ -557,7 +688,10 @@ describe("secrets and personal data", () => {
         path.join(file.parentPath, file.name),
         "utf8",
       );
-      assert.ok(!/UPSTASH_|CRM_QUEUE|crm:test:/.test(content), file.name);
+      assert.ok(
+        !/UPSTASH_|CRM_QUEUE|CRM_LIVE|crm:(test|live):/.test(content),
+        file.name,
+      );
     }
   });
 });
