@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/Button";
 import { HoneypotField } from "@/components/ui/HoneypotField";
 import { FormStatus } from "@/components/contactUs/form/FormStatus";
 import { useCrmRelay } from "@/hooks/useCrmRelay";
+import { useHydrated } from "@/hooks/useHydrated";
 import { trackEvent } from "@/lib/analytics";
+import { cn } from "@/lib/utils";
 import { Home, Building2, RotateCcw, MessageCircle } from "lucide-react";
 import {
   contactFormSchema,
@@ -27,6 +29,7 @@ const MESSAGE_MAX = 1000;
 export function ContactForm() {
   const [status, setStatus] = useState<SubmitStatus>("idle");
   const { relayToCrm, honeypotRef } = useCrmRelay();
+  const isReady = useHydrated();
 
   const {
     register,
@@ -35,14 +38,9 @@ export function ContactForm() {
     control,
     formState: { errors },
   } = useForm<ContactFormValues>({
+    // Text fields have no default: an empty one would erase anything typed
+    // before the page finished loading.
     resolver: zodResolver(contactFormSchema),
-    defaultValues: {
-      fullName: "",
-      email: "",
-      phone: "",
-      subject: "",
-      message: "",
-    },
   });
 
   const subjectValue =
@@ -209,8 +207,8 @@ export function ContactForm() {
         variant="primary"
         size="md"
         icon={Send}
-        disabled={status === "loading"}
-        className="w-full rounded"
+        disabled={!isReady || status === "loading"}
+        className={cn("w-full rounded", !isReady && "disabled:opacity-100")}
       >
         {status === "loading" ? "Sending..." : "Send Message"}
       </Button>
