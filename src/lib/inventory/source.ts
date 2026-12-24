@@ -31,10 +31,12 @@ function toProperty(item: InventoryProperty): Property {
     brochurePdf: toOwnPath(item.brochurePdf) ?? undefined,
     emirate: item.emirate,
     community: item.community,
+    communityName: item.communityName ?? undefined,
     bookingStatus: item.bookingStatus ?? undefined,
     status: item.status,
     category: item.category,
     developer: item.developer,
+    developerName: item.developerName ?? undefined,
     startingPrice: item.startingPrice,
     areaSqFt: item.areaSqFt ?? 0,
     // The website already lists units beyond the ones in its type.
@@ -43,6 +45,33 @@ function toProperty(item: InventoryProperty): Property {
       startingPrice: unit.startingPrice ?? undefined,
     })) as Property["availableUnits"],
   };
+}
+
+/** The CRM list in use, or null for our own. Always null on the live website. */
+function getFeed() {
+  if (process.env.VERCEL_ENV === "production") return null;
+  const drafts = getInventorySettings("INVENTORY_DRAFT");
+  if ("settings" in drafts) {
+    return { endpoint: "drafts", settings: drafts.settings } as const;
+  }
+  const dummies = getInventorySettings("INVENTORY_TEST");
+  return "settings" in dummies
+    ? ({ endpoint: "properties", settings: dummies.settings } as const)
+    : null;
+}
+
+/** Throws when the CRM's list cannot be read or is not complete. */
+async function readFeed(
+  { endpoint, settings }: NonNullable<ReturnType<typeof getFeed>>,
+  timeoutMs?: number,
+): Promise<Property[]> {
+  const result = await readInventoryEndpoint(endpoint, settings, timeoutMs);
+  if (result.problem) {
+    throw new Error(`[inventory] not refreshed: ${endpoint} ${result.problem}`);
+  }
+  const list = parseSnapshot(endpoint, result.body);
+  console.info(`[inventory] list: ${endpoint}, ${list.length}`);
+  return list.map(toProperty).sort((a, b) => a.displayOrder - b.displayOrder);
 }
 
 /**
@@ -57,27 +86,70 @@ function toProperty(item: InventoryProperty): Property {
  * good page, so it uses our own list and /api/inventory/drafts shows the fault.
  */
 export async function getWebsiteProperties(): Promise<Property[]> {
-  if (process.env.VERCEL_ENV === "production") {
+  const feed = getFeed();
+  if (!feed) return getAllPublishedProperties();
+  try {
+    return await readFeed(feed);
+  } catch (error) {
+    if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) throw error;
+    console.warn(error instanceof Error ? error.message : "[inventory] failed");
     return getAllPublishedProperties();
   }
-  let endpoint: "drafts" | "properties" = "drafts";
-  let config = getInventorySettings("INVENTORY_DRAFT");
-  if ("problems" in config) {
-    endpoint = "properties";
-    config = getInventorySettings("INVENTORY_TEST");
-  }
-  if ("problems" in config) return getAllPublishedProperties();
+}
 
-  const result = await readInventoryEndpoint(endpoint, config.settings);
-  if (result.problem) {
-    const message = `[inventory] not refreshed: ${endpoint} ${result.problem}`;
-    if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) {
-      throw new Error(message);
-    }
-    console.warn(message);
-    return getAllPublishedProperties();
+export interface EnquiryProperties {
+  /** What the pages show now. */
+  current: Property[];
+  /** Also those a visitor may still see on a page opened earlier. */
+  known: Property[];
+}
+
+const REFRESH_MS = 5 * 60_000;
+const RETRY_MS = 10_000;
+/** An enquiry must not wait long for the CRM. */
+const ENQUIRY_TIMEOUT_MS = 4_000;
+
+let latest: EnquiryProperties | null = null;
+let startedAt = 0;
+let reading: Promise<void> | null = null;
+
+async function refresh(feed: NonNullable<ReturnType<typeof getFeed>>) {
+  try {
+    const current = await readFeed(feed, ENQUIRY_TIMEOUT_MS);
+    const ids = new Set(current.map(({ id }) => id));
+    const earlier = latest?.known ?? getAllPublishedProperties();
+    latest = {
+      current,
+      known: [...current, ...earlier.filter(({ id }) => !ids.has(id))],
+    };
+  } catch (error) {
+    // The enquiry still goes ahead with the last list.
+    console.warn(error instanceof Error ? error.message : "[inventory] failed");
+  } finally {
+    reading = null;
   }
-  const list = parseSnapshot(endpoint, result.body);
-  console.info(`[inventory] page list: ${endpoint}, ${list.length}`);
-  return list.map(toProperty).sort((a, b) => a.displayOrder - b.displayOrder);
+}
+
+/**
+ * The properties an enquiry may be about. Never throws. It asks the CRM again
+ * when the list is old, or when the enquiry names a property that is not in it.
+ */
+export async function getEnquiryProperties(
+  isKnown: (known: Property[]) => boolean,
+): Promise<EnquiryProperties> {
+  const own = getAllPublishedProperties();
+  const feed = getFeed();
+  if (!feed) return { current: own, known: own };
+
+  const age = Date.now() - startedAt;
+  const isOld = age > REFRESH_MS;
+  if (
+    !reading &&
+    (isOld || (age > RETRY_MS && !isKnown(latest?.known ?? own)))
+  ) {
+    startedAt = Date.now();
+    reading = refresh(feed);
+  }
+  if (reading) await reading;
+  return latest ?? { current: own, known: own };
 }

@@ -174,7 +174,7 @@ test("the private drafts replace the dummy properties", async () => {
     assert.ok(html.includes("test-property-1"), page);
     for (const { slug } of OWN) assert.ok(!html.includes(slug), slug);
   }
-  assert.match(site.log, /page list: drafts, 1/);
+  assert.match(site.log, /list: drafts, 1/);
 });
 
 test("the live website never asks the CRM", async () => {

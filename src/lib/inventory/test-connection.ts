@@ -139,6 +139,7 @@ function get(
 export async function readInventoryEndpoint(
   endpoint: InventoryTestResult["endpoint"],
   { baseUrl, apiKey }: InventoryTestSettings,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<InventoryTestResult> {
   const startedAt = Date.now();
   const finish = (
@@ -153,7 +154,7 @@ export async function readInventoryEndpoint(
       ? `?${new URLSearchParams({ updatedSince: CHANGES_SINCE })}`
       : "";
 
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = AbortSignal.timeout(timeoutMs);
   let status: number | undefined;
   try {
     const response = await get(

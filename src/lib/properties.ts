@@ -10,7 +10,7 @@ import {
 } from "@/types/property";
 import { EmirateData } from "@/types/emirate";
 import { Community } from "@/types/community";
-import { getDeveloperLabel } from "@/lib/developers";
+import { getDeveloperName } from "@/lib/developers";
 
 import type { BrochureProperty } from "@/types/brochure";
 
@@ -164,6 +164,11 @@ export function getCommunityLabel(communitySlug: string): string {
   );
 }
 
+/** The CRM's name for the community, or ours when it gives none. */
+export function getCommunityName(property: Property): string {
+  return property.communityName ?? getCommunityLabel(property.community);
+}
+
 export function getPriceBounds(properties: Property[]): {
   min: number;
   max: number;
@@ -196,7 +201,7 @@ export function filterProperties(
   return properties.filter((p) => {
     if (query) {
       const haystack =
-        `${p.name} ${getCommunityLabel(p.community)} ${getDeveloperLabel(p.developer)}`.toLowerCase();
+        `${p.name} ${getCommunityName(p)} ${getDeveloperName(p)}`.toLowerCase();
       if (!haystack.includes(query)) return false;
     }
     if (filters.emirate && p.emirate !== filters.emirate) return false;
@@ -250,20 +255,13 @@ export const SORT_OPTIONS: { value: PropertySort; label: string }[] = [
   { value: "name-desc", label: "Name: Z to A" },
 ];
 
-export function getPropertyBySlug(slug: string): Property | undefined {
-  const properties = propertiesData as Property[];
-  return properties.find(
-    (p) => p.slug === slug && p.publishStatus === "published",
-  );
-}
-
 export function toBrochureProperty(property: Property): BrochureProperty {
   return {
     propertyId: property.id,
     propertyName: property.name,
     brochureUrl: property.brochurePdf,
-    community: getCommunityLabel(property.community),
-    developer: getDeveloperLabel(property.developer),
+    community: getCommunityName(property),
+    developer: getDeveloperName(property),
     propertyStatus: getStatusLabel(property.status),
   };
 }

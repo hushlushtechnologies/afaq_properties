@@ -1,13 +1,12 @@
 import "server-only";
 
 import {
-  getAllPublishedProperties,
   getEmirateLabel,
   getPriceBounds,
-  getPropertyBySlug,
   toBrochureProperty,
 } from "@/lib/properties";
 import type { CrmEnquiry, CrmProperty, CrmRelayRequest } from "@/lib/crm/types";
+import type { EnquiryProperties } from "@/lib/inventory/source";
 import type { Property } from "@/types/property";
 
 function toCrmProperty(property: Property): CrmProperty {
@@ -24,23 +23,27 @@ function toCrmProperty(property: Property): CrmProperty {
   };
 }
 
-/** Property details always come from our own data, never from the browser. */
-function findProperty(request: CrmRelayRequest): Property | undefined {
+/** Property details come from our own data or the CRM, never from the browser. */
+function findProperty(
+  request: CrmRelayRequest,
+  known: Property[],
+): Property | undefined {
   if (request.formType === "brochure") {
-    return getAllPublishedProperties().find(
-      (property) => property.id === request.propertyId,
-    );
+    return known.find((property) => property.id === request.propertyId);
   }
   if (request.formType === "enquiry" && request.propertySlug) {
-    return getPropertyBySlug(request.propertySlug);
+    return known.find((property) => property.slug === request.propertySlug);
   }
   return undefined;
 }
 
 /** Converts any of the three forms into one normalized enquiry. */
-export function toCrmEnquiry(request: CrmRelayRequest): CrmEnquiry {
+export function toCrmEnquiry(
+  request: CrmRelayRequest,
+  { current, known }: EnquiryProperties,
+): CrmEnquiry {
   const { fullName, email, phone } = request.values;
-  const property = findProperty(request);
+  const property = findProperty(request, known);
 
   const enquiry: CrmEnquiry = {
     submissionId: request.submissionId,
@@ -58,7 +61,7 @@ export function toCrmEnquiry(request: CrmRelayRequest): CrmEnquiry {
 
   if (request.formType === "enquiry") {
     const { values } = request;
-    const bounds = getPriceBounds(getAllPublishedProperties());
+    const bounds = getPriceBounds(current);
     enquiry.message = values.message || undefined;
     enquiry.requirements = {
       interestedIn: values.interestedIn || undefined,

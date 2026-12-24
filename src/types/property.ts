@@ -48,10 +48,12 @@ export interface Property {
 
   emirate: Emirate;
   community: string; // references Community.slug
+  communityName?: string; // from the CRM; may be a community we do not list
   bookingStatus?: BookingStatus;
   status: PropertyStatus;
   category: PropertyCategory;
   developer: string; // references Developer.slug
+  developerName?: string; // from the CRM; may be a developer we do not list
 
   startingPrice: number;
   areaSqFt: number;

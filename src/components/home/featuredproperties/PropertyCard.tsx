@@ -18,7 +18,7 @@ import {
   getCategoryLabel,
   getStatusLabel,
   getEmirateLabel,
-  getCommunityLabel,
+  getCommunityName,
   toBrochureProperty,
 } from "@/lib/properties";
 
@@ -199,8 +199,7 @@ export function PropertyCard({
             {/* Location */}
             <span className="flex items-center gap-1">
               <MapPin size={12} />
-              {getCommunityLabel(property.community)},{" "}
-              {getEmirateLabel(property.emirate)}
+              {getCommunityName(property)}, {getEmirateLabel(property.emirate)}
             </span>
 
             {/* Bedrooms */}

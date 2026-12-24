@@ -20,7 +20,12 @@ import type {
   CrmRelayErrorCode,
   CrmRelayResponse,
 } from "@/lib/crm/types";
-import { crmRelayRequestSchema, getInvalidFields } from "@/lib/crm/validation";
+import {
+  createRelayRequestSchema,
+  getInvalidFields,
+} from "@/lib/crm/validation";
+import { getEnquiryProperties } from "@/lib/inventory/source";
+import type { Property } from "@/types/property";
 
 export const maxDuration = 15;
 
@@ -86,6 +91,16 @@ async function addToQueue(
   }
 }
 
+/** False when the request names a property that is not in the list. */
+function hasKnownProperty(json: unknown, known: Property[]): boolean {
+  if (typeof json !== "object" || json === null) return true;
+  const { propertyId, propertySlug } = json as Record<string, unknown>;
+  return (
+    (!propertyId || known.some(({ id }) => id === propertyId)) &&
+    (!propertySlug || known.some(({ slug }) => slug === propertySlug))
+  );
+}
+
 /**
  * Relays an enquiry from any of the three forms to the CRM.
  *
@@ -116,7 +131,10 @@ export async function POST(request: Request) {
     return fail("invalid_json", 400);
   }
 
-  const parsed = crmRelayRequestSchema.safeParse(json);
+  const properties = await getEnquiryProperties((known) =>
+    hasKnownProperty(json, known),
+  );
+  const parsed = createRelayRequestSchema(properties.known).safeParse(json);
   if (!parsed.success) {
     return fail("invalid_enquiry", 400, getInvalidFields(parsed.error));
   }
@@ -127,13 +145,13 @@ export async function POST(request: Request) {
     return reply({ status: "skipped" });
   }
   if (config.transport.kind === "queue") {
-    return addToQueue(toCrmEnquiry(parsed.data), config.transport);
+    return addToQueue(toCrmEnquiry(parsed.data, properties), config.transport);
   }
   if (!claimSubmission(submissionId)) return reply({ status: "duplicate" });
 
   const startedAt = Date.now();
   const result = await deliverToCrm(
-    toCrmEnquiry(parsed.data),
+    toCrmEnquiry(parsed.data, properties),
     config.transport,
   );
 

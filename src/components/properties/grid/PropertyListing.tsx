@@ -47,9 +47,9 @@ import {
   type PropertySort,
 } from "@/lib/properties";
 
-import { getAllDevelopers, getDeveloperLabel } from "@/lib/developers";
+import { getDeveloperLabel, getDeveloperOptions } from "@/lib/developers";
 
-import { getCommunitiesForEmirate } from "@/lib/locations";
+import { getCommunityOptions } from "@/lib/locations";
 
 import emiratesData from "@/data/hero/emirates.json";
 
@@ -192,9 +192,10 @@ export function PropertiesListing({
       return;
     }
 
-    const validCommunities = getCommunitiesForEmirate(value as Emirate).map(
-      (c) => c.slug,
-    );
+    const validCommunities = getCommunityOptions(
+      value as Emirate,
+      allProperties,
+    ).map((option) => option.value);
 
     if (community && !validCommunities.includes(community)) {
       setCommunity("");
@@ -212,13 +213,8 @@ export function PropertiesListing({
 
   const communityOptions = useMemo(
     () =>
-      emirate
-        ? getCommunitiesForEmirate(emirate as Emirate).map((c) => ({
-            value: c.slug,
-            label: c.name,
-          }))
-        : [],
-    [emirate],
+      emirate ? getCommunityOptions(emirate as Emirate, allProperties) : [],
+    [emirate, allProperties],
   );
 
   const statusOptions = useMemo(
@@ -232,12 +228,8 @@ export function PropertiesListing({
   );
 
   const developerOptions = useMemo(
-    () =>
-      getAllDevelopers().map((d) => ({
-        value: d.slug,
-        label: d.name,
-      })),
-    [],
+    () => getDeveloperOptions(allProperties),
+    [allProperties],
   );
 
   const filtered = useMemo(() => {
@@ -394,7 +386,9 @@ export function PropertiesListing({
 
     appliedFilters.community && {
       key: "community",
-      label: getCommunityLabel(appliedFilters.community),
+      label:
+        communityOptions.find(({ value }) => value === appliedFilters.community)
+          ?.label ?? getCommunityLabel(appliedFilters.community),
       clear: () => clearField("community", ""),
     },
 
@@ -428,7 +422,9 @@ export function PropertiesListing({
 
     appliedFilters.developer && {
       key: "developer",
-      label: getDeveloperLabel(appliedFilters.developer),
+      label:
+        developerOptions.find(({ value }) => value === appliedFilters.developer)
+          ?.label ?? getDeveloperLabel(appliedFilters.developer),
       clear: () => clearField("developer", ""),
     },
 
