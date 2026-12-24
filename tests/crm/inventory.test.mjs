@@ -2,6 +2,7 @@
 // local stand-in. Needs a build first: npm run build, then npm run test:crm
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, before, beforeEach, test } from "node:test";
 import { startSite } from "./site.mjs";
@@ -11,6 +12,43 @@ const sites = {};
 let server;
 let requests = [];
 let answer;
+
+const UPDATED_AT = "2026-12-24T08:00:00.000Z";
+const absolute = (path) => path && new URL(path, "https://example.com").href;
+/** The website's own properties, as the CRM will have to return them. */
+const websiteProperties = JSON.parse(
+  readFileSync(
+    new URL("../../src/data/hero/properties.json", import.meta.url),
+    "utf8",
+  ),
+).map((property) => ({
+  ...property,
+  featuredImage: absolute(property.featuredImage) || null,
+  propertyImage: absolute(property.propertyImage) || null,
+  gallery: property.gallery.map(absolute),
+  brochurePdf: absolute(property.brochurePdf) || null,
+  // Eight have no unit list. The CRM documents a list, so empty.
+  availableUnits: property.availableUnits ?? [],
+  updatedAt: UPDATED_AT,
+}));
+const REMOVED = {
+  id: "TEST-004",
+  slug: "test-removed",
+  publishStatus: "draft",
+  updatedAt: UPDATED_AT,
+};
+/** Answers both endpoints in the v2 format. */
+const inventory =
+  (properties, extra = {}) =>
+  (response, url) =>
+    json(200, {
+      mode: "dummy-only",
+      asOf: UPDATED_AT,
+      ...(url.includes("/changes")
+        ? { properties: [], removed: [REMOVED] }
+        : { complete: true, properties }),
+      ...extra,
+    })(response);
 
 const json = (status, body) => (response) => {
   response.writeHead(status, { "Content-Type": "application/json" });
@@ -32,10 +70,10 @@ async function check(site = sites.preview) {
 before(async () => {
   server = createServer((request, response) => {
     requests.push(request);
-    answer(response);
+    answer(response, request.url);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${server.address().port}/api/inventory/v1`;
+  const url = `http://127.0.0.1:${server.address().port}/api/inventory/v2`;
   const settings = {
     INVENTORY_TEST_API_URL: url,
     INVENTORY_TEST_API_KEY: KEY,
@@ -67,7 +105,7 @@ before(async () => {
 });
 beforeEach(() => {
   requests = [];
-  answer = json(200, { items: [] });
+  answer = inventory(websiteProperties);
 });
 after(() => {
   for (const site of Object.values(sites)) site.process.kill();
@@ -75,15 +113,15 @@ after(() => {
 });
 
 test("reads both endpoints with the key and GET only", async () => {
-  answer = json(200, { items: [{ id: "dummy-1" }] });
   const { response, body } = await check();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(body.status, "ok");
-  assert.deepEqual(body.results[0].body, { items: [{ id: "dummy-1" }] });
+  assert.deepEqual(body.results[0].body.properties, websiteProperties);
+  assert.deepEqual(body.results[1].body.removed, [REMOVED]);
   assert.deepEqual(requests.map(({ url }) => url).sort(), [
-    "/api/inventory/v1/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
-    "/api/inventory/v1/properties",
+    "/api/inventory/v2/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
+    "/api/inventory/v2/properties",
   ]);
   for (const { method, headers } of requests) {
     assert.equal(method, "GET");
@@ -97,10 +135,11 @@ test("reads both endpoints with the key and GET only", async () => {
 
 for (const name of ["exampleLink", "hostOnly"])
   test(`${name}: uses the documented path`, async () => {
-    assert.equal((await check(sites[name])).body.status, "ok");
+    const { body } = await check(sites[name]);
+    assert.equal(body.status, "ok");
     assert.deepEqual(requests.map(({ url }) => url).sort(), [
-      "/api/inventory/v1/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
-      "/api/inventory/v1/properties",
+      "/api/inventory/v2/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
+      "/api/inventory/v2/properties",
     ]);
   });
 
@@ -151,6 +190,30 @@ for (const [problem, reply] of Object.entries(failures)) {
   });
 }
 
+const [first, second] = websiteProperties;
+const wrongFormats = {
+  "a draft": [{ ...first, publishStatus: "draft" }],
+  "a missing developer": [{ ...first, developer: undefined }],
+  "a price with decimals": [{ ...first, startingPrice: 10.5 }],
+  "an image that is not https": [{ ...first, gallery: ["http://a.test/1"] }],
+  "a duplicate id": [first, { ...second, id: first.id }],
+  "a duplicate slug": [first, { ...second, slug: first.slug }],
+};
+for (const [name, properties] of Object.entries(wrongFormats)) {
+  test(`reports ${name}`, async () => {
+    answer = inventory(properties);
+    const [result] = (await check()).body.results;
+    assert.equal(result.problem, "wrong_format");
+    assert.equal(result.formatProblems.length, 1);
+  });
+}
+
+test("reports a list that is not complete", async () => {
+  answer = inventory(websiteProperties, { complete: false });
+  const [result] = (await check()).body.results;
+  assert.match(result.formatProblems[0], /^complete:/);
+});
+
 test("does not follow a redirect with the key", async () => {
   answer = text(302, "", { Location: "/elsewhere" });
   assert.equal((await check()).body.status, "error");
@@ -166,6 +229,6 @@ test("hides a reply that repeats the key", async () => {
 test("the key and the inventory are never logged", () => {
   for (const { log } of Object.values(sites)) {
     assert.ok(!log.includes(KEY));
-    assert.ok(!log.includes("dummy-1"));
+    assert.ok(!log.includes(websiteProperties[0].slug));
   }
 });

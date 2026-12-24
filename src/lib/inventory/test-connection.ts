@@ -1,11 +1,12 @@
 import "server-only";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { findFormatProblems, type InventoryEndpoint } from "./contract";
 
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 200_000;
 /** From the CRM's documentation. Only the host comes from the setting. */
-const API_PATH = "/api/inventory/v1";
+const API_PATH = "/api/inventory/v2";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** The CRM team's example date. The changes reply should include one removal. */
@@ -17,12 +18,14 @@ export interface InventoryTestSettings {
 }
 
 export interface InventoryTestResult {
-  endpoint: "properties" | "changes";
+  endpoint: InventoryEndpoint;
   status?: number;
   durationMs: number;
   /** The CRM's reply. The test API holds dummy properties only. */
   body?: unknown;
   problem?: string;
+  /** Fields that do not fit the website, when the problem is "wrong_format". */
+  formatProblems?: string[];
 }
 
 /** Why a setting cannot be used. Never includes the value itself. */
@@ -154,11 +157,13 @@ async function check(
     }
     try {
       const body: unknown = JSON.parse(text);
-      return finish({
-        status,
-        body,
-        problem: status >= 200 && status < 300 ? undefined : "refused",
-      });
+      if (status < 200 || status >= 300) {
+        return finish({ status, body, problem: "refused" });
+      }
+      const formatProblems = findFormatProblems(endpoint, body);
+      return formatProblems.length > 0
+        ? finish({ status, body, problem: "wrong_format", formatProblems })
+        : finish({ status, body });
     } catch {
       // Cloudflare answers with a page or plain text, such as "error code: 1010".
       const code = /error code:?\s*(\d{4})/i.exec(text)?.[1];
