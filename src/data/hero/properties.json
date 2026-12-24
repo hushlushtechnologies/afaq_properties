@@ -63,7 +63,6 @@
     "featuredImage": "/assets/properties/seahaven/sea2.jpg",
     "propertyImage": "/assets/properties/seahaven/sea2.jpg",
     "gallery": [
-      "/assets/properties/seahaven/sea1.jpg",
       "/assets/properties/seahaven/sea2.jpg"
     ],
     "brochurePdf": "/assets/properties/seahaven/sea.pdf",
@@ -200,7 +199,7 @@
     "community": "maritime-city",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "damac",
+    "developer": "damac-properties",
     "startingPrice": 4392000,
     "areaSqFt": 0
   },
@@ -239,7 +238,7 @@
     "community": "dlrc",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "tarrad",
+    "developer": "tarrad-properties",
     "startingPrice": 598000,
     "areaSqFt": 0,
     "availableUnits": [
@@ -304,7 +303,7 @@
     "community": "dlrc",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "zoya",
+    "developer": "zoya-developments",
     "startingPrice": 690000,
     "areaSqFt": 0,
     "availableUnits": [
@@ -327,7 +326,7 @@
     "community": "dubai-industrial-city",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "zoya",
+    "developer": "zoya-developments",
     "startingPrice": 947000,
     "areaSqFt": 600
   },
@@ -346,7 +345,7 @@
     "community": "ras-al-khaimah",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "azure",
+    "developer": "lapis-properties",
     "startingPrice": 690000,
     "areaSqFt": 392
   },
@@ -365,7 +364,7 @@
     "community": "warsan",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "ayat",
+    "developer": "ayat-developments",
     "startingPrice": 943544,
     "areaSqFt": 0
   },
@@ -384,7 +383,7 @@
     "community": "dubailand",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "reef",
+    "developer": "reef-developments",
     "startingPrice": 661000,
     "areaSqFt": 0
   },
@@ -402,7 +401,7 @@
     "community": "sheikh-zayed-road",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "imtial-developers",
+    "developer": "imtiaz-developments",
     "startingPrice": 716000,
     "areaSqFt": 0
   },
@@ -443,7 +442,7 @@
     "community": "wadi-al-safa",
     "status": "off-plan",
     "category": "apartment",
-    "developer": "imtial-developers",
+    "developer": "imtiaz-developments",
     "startingPrice": 850000,
     "areaSqFt": 0,
     "bookingStatus": "booking-open",

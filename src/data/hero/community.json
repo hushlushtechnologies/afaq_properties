@@ -106,5 +106,23 @@
     "name": "Ras Al Khaimah",
     "emirate": "ras-al-khaimah",
     "image": "/assets/community/ras-al-khaimah.jpg"
+  },
+  {
+    "slug": "majan",
+    "name": "Majan",
+    "emirate": "dubai",
+    "image": "/assets/community/majan.jpg"
+  },
+  {
+    "slug": "wadi-al-safa",
+    "name": "Wadi Al Safa",
+    "emirate": "dubai",
+    "image": "/assets/community/wadi-al-safa.jpg"
+  },
+  {
+    "slug": "umm-al-quwain",
+    "name": "Umm Al Quwain",
+    "emirate": "umm-al-quwain",
+    "image": "/assets/community/umm-al-quwain.jpg"
   }
 ]
