@@ -6,7 +6,7 @@ const wholeAed = z.int().nonnegative();
 const publicUrl = z.url({ protocol: /^https$/ });
 const utcDate = z.iso.datetime();
 
-const inventoryPropertySchema = z.object({
+const publishedPropertySchema = z.object({
   id: text,
   slug,
   name: text,
@@ -32,7 +32,8 @@ const inventoryPropertySchema = z.object({
   category: z.enum(["apartment", "villa", "penthouse", "townhouse", "duplex"]),
   developer: slug,
   startingPrice: wholeAed,
-  areaSqFt: z.number().nonnegative(),
+  // Null when the CRM does not know the size.
+  areaSqFt: z.number().nonnegative().nullable(),
   // Every unit type in use on the website today.
   availableUnits: z.array(
     z.object({
@@ -52,30 +53,47 @@ const inventoryPropertySchema = z.object({
       startingPrice: wholeAed.nullish(),
     }),
   ),
+  communityName: text.nullish(),
+  developerName: text.nullish(),
   updatedAt: utcDate,
 });
 
-const uniqueProperties = z
-  .array(inventoryPropertySchema)
-  .refine((list) => new Set(list.map(({ id }) => id)).size === list.length, {
-    error: "duplicate id",
-  })
-  .refine(
-    (list) => new Set(list.map((item) => item.slug)).size === list.length,
-    { error: "duplicate slug" },
-  );
+const draftPropertySchema = publishedPropertySchema.extend({
+  publishStatus: z.literal("draft"),
+});
+
+const hasNoRepeats = (values: string[]) =>
+  new Set(values).size === values.length;
+
+function uniqueList<T extends z.ZodType<{ id: string; slug: string }>>(
+  item: T,
+) {
+  return z
+    .array(item)
+    .refine((list) => hasNoRepeats(list.map(({ id }) => id)), {
+      error: "duplicate id",
+    })
+    .refine((list) => hasNoRepeats(list.map(({ slug }) => slug)), {
+      error: "duplicate slug",
+    });
+}
 
 const schemas = {
   properties: z.object({
     mode: z.literal("dummy-only"),
     complete: z.literal(true),
     asOf: utcDate,
-    properties: uniqueProperties,
+    properties: uniqueList(publishedPropertySchema),
+  }),
+  // The CRM has not documented the other fields of this reply.
+  drafts: z.object({
+    complete: z.literal(true),
+    properties: uniqueList(draftPropertySchema),
   }),
   changes: z.object({
     mode: z.literal("dummy-only"),
     asOf: utcDate,
-    properties: uniqueProperties,
+    properties: uniqueList(publishedPropertySchema),
     removed: z.array(
       z.object({
         id: text,
@@ -89,11 +107,16 @@ const schemas = {
 
 export type InventoryEndpoint = keyof typeof schemas;
 
-export type InventoryProperty = z.infer<typeof inventoryPropertySchema>;
+export type InventoryProperty = z.infer<
+  typeof publishedPropertySchema | typeof draftPropertySchema
+>;
 
-/** The complete published list. Throws if it does not fit the website. */
-export function parseSnapshot(body: unknown): InventoryProperty[] {
-  return schemas.properties.parse(body).properties;
+/** The complete list. Throws if it does not fit the website. */
+export function parseSnapshot(
+  endpoint: "properties" | "drafts",
+  body: unknown,
+): InventoryProperty[] {
+  return schemas[endpoint].parse(body).properties;
 }
 
 /** Where a v2 reply differs from what the website needs. Empty when it fits. */

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   checkInventoryTestApi,
-  getInventoryTestSettings,
+  getInventorySettings,
 } from "@/lib/inventory/test-connection";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function GET() {
   if (process.env.VERCEL_ENV === "production") {
     return new NextResponse(null, { status: 404, headers });
   }
-  const config = getInventoryTestSettings();
+  const config = getInventorySettings("INVENTORY_TEST");
   if ("problems" in config) {
     return NextResponse.json(
       {

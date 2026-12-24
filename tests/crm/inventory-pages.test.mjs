@@ -162,8 +162,28 @@ for (const page of Object.keys(PAGES)) {
   });
 }
 
+test("the private drafts replace the dummy properties", async () => {
+  reply = list([item(1, { publishStatus: "draft", areaSqFt: null })]);
+  const site = await open({
+    ...settings,
+    INVENTORY_DRAFT_API_URL: settings.INVENTORY_TEST_API_URL,
+    INVENTORY_DRAFT_API_KEY: KEY,
+  });
+  for (const page of Object.keys(PAGES)) {
+    const html = await refresh(site, page);
+    assert.ok(html.includes("test-property-1"), page);
+    for (const { slug } of OWN) assert.ok(!html.includes(slug), slug);
+  }
+  assert.match(site.log, /page list: drafts, 1/);
+});
+
 test("the live website never asks the CRM", async () => {
-  const site = await open({ ...settings, VERCEL_ENV: "production" });
+  const site = await open({
+    ...settings,
+    INVENTORY_DRAFT_API_URL: settings.INVENTORY_TEST_API_URL,
+    INVENTORY_DRAFT_API_KEY: KEY,
+    VERCEL_ENV: "production",
+  });
   for (const page of Object.keys(PAGES)) {
     await read(site, page);
     await new Promise((resolve) => setTimeout(resolve, 1000));

@@ -12,6 +12,15 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** The CRM team's example date. The changes reply should include one removal. */
 const CHANGES_SINCE = "2026-12-24T08:01:00.000Z";
 
+const PATHS: Record<InventoryEndpoint, string> = {
+  properties: "properties",
+  changes: "changes",
+  drafts: "preview/drafts",
+};
+
+/** The dummy inventory, or the private drafts. Each has its own key. */
+export type InventoryFeed = "INVENTORY_TEST" | "INVENTORY_DRAFT";
+
 export interface InventoryTestSettings {
   baseUrl: string;
   apiKey: string;
@@ -21,7 +30,7 @@ export interface InventoryTestResult {
   endpoint: InventoryEndpoint;
   status?: number;
   durationMs: number;
-  /** The CRM's reply. The test API holds dummy properties only. */
+  /** The CRM's reply. */
   body?: unknown;
   problem?: string;
   /** Fields that do not fit the website, when the problem is "wrong_format". */
@@ -30,14 +39,14 @@ export interface InventoryTestResult {
 
 /** Why a setting cannot be used. Never includes the value itself. */
 export interface InventoryTestSettingProblem {
-  setting: "INVENTORY_TEST_API_URL" | "INVENTORY_TEST_API_KEY";
+  setting: `${InventoryFeed}_API_${"URL" | "KEY"}`;
   problem: string;
 }
 
 function findKeyProblem(key: string): string | null {
   if (!key) return "missing";
   if (/^https?:/i.test(key)) return "is_a_link";
-  if (key.includes("INVENTORY_TEST_API")) return "includes_the_setting_name";
+  if (/INVENTORY_[A-Z]+_API/.test(key)) return "includes_the_setting_name";
   if (/^["'`<]|["'`>]$/.test(key)) return "has_quotes_or_brackets";
   if (/\s/.test(key)) return "has_spaces_or_line_breaks";
   if (!/^[\x21-\x7e]+$/.test(key)) return "has_unusual_characters";
@@ -58,19 +67,21 @@ function findUrlProblem(rawUrl: string): string | null {
 }
 
 /** The settings, or what is wrong with them. */
-export function getInventoryTestSettings():
+export function getInventorySettings(
+  feed: InventoryFeed,
+):
   | { settings: InventoryTestSettings }
   | { problems: InventoryTestSettingProblem[] } {
-  const apiKey = process.env.INVENTORY_TEST_API_KEY?.trim() ?? "";
-  const rawUrl = process.env.INVENTORY_TEST_API_URL?.trim() ?? "";
+  const apiKey = process.env[`${feed}_API_KEY`]?.trim() ?? "";
+  const rawUrl = process.env[`${feed}_API_URL`]?.trim() ?? "";
   const problems: InventoryTestSettingProblem[] = [];
   const urlProblem = findUrlProblem(rawUrl);
   if (urlProblem) {
-    problems.push({ setting: "INVENTORY_TEST_API_URL", problem: urlProblem });
+    problems.push({ setting: `${feed}_API_URL`, problem: urlProblem });
   }
   const keyProblem = findKeyProblem(apiKey);
   if (keyProblem) {
-    problems.push({ setting: "INVENTORY_TEST_API_KEY", problem: keyProblem });
+    problems.push({ setting: `${feed}_API_KEY`, problem: keyProblem });
   }
   if (problems.length > 0) return { problems };
   return {
@@ -146,7 +157,7 @@ export async function readInventoryEndpoint(
   let status: number | undefined;
   try {
     const response = await get(
-      new URL(`${baseUrl}/${endpoint}${query}`),
+      new URL(`${baseUrl}/${PATHS[endpoint]}${query}`),
       apiKey,
       signal,
     );

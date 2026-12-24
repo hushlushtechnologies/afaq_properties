@@ -36,6 +36,8 @@ export async function startSite(env) {
         UPSTASH_REDIS_REST_TOKEN: "",
         INVENTORY_TEST_API_URL: "",
         INVENTORY_TEST_API_KEY: "",
+        INVENTORY_DRAFT_API_URL: "",
+        INVENTORY_DRAFT_API_KEY: "",
         VERCEL_ENV: "",
         ...env,
       },
