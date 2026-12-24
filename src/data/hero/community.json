@@ -8,7 +8,7 @@
   },
   {
     "slug": "dubailand",
-    "name": "DubaiLand",
+    "name": "Dubailand",
     "emirate": "dubai",
     "image": "/assets/community/dubai-marina.jpg",
     "featured": true
@@ -49,7 +49,7 @@
   },
   {
     "slug": "jumaeirah-village-circle",
-    "name": "Jumaeirah Village Circle",
+    "name": "Jumeirah Village Circle",
     "emirate": "dubai",
     "image": "/assets/community/jumaeirah-village-circle.jpg"
   },
