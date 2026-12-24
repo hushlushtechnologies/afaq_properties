@@ -88,6 +88,10 @@ test("reads both endpoints with the key and GET only", async () => {
   for (const { method, headers } of requests) {
     assert.equal(method, "GET");
     assert.equal(headers.authorization, `Bearer ${KEY}`);
+    // The CRM refuses anything that looks like a browser.
+    for (const name of Object.keys(headers)) {
+      assert.doesNotMatch(name, /^(sec-|origin$|referer$|cookie$)/);
+    }
   }
 });
 

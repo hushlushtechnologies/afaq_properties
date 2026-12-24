@@ -1,4 +1,6 @@
 import "server-only";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 200_000;
@@ -73,21 +75,50 @@ export function getInventoryTestSettings():
   };
 }
 
-async function readLimited(response: Response): Promise<string | null> {
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return Buffer.concat(chunks).toString("utf8");
-    size += value.byteLength;
-    if (size > MAX_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
+/**
+ * A plain server request. fetch() adds "Sec-Fetch-Mode: cors", a browser header,
+ * and the CRM accepts servers only. This also never follows a redirect, so the
+ * key cannot reach another address. The text is null when the reply is too large.
+ */
+function get(
+  url: URL,
+  apiKey: string,
+  signal: AbortSignal,
+): Promise<{ status: number; text: string | null }> {
+  const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    const request = send(
+      url,
+      {
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          "User-Agent": "node",
+        },
+        signal,
+      },
+      (response) => {
+        const status = response.statusCode ?? 0;
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          size += chunk.byteLength;
+          if (size > MAX_BYTES) {
+            resolve({ status, text: null });
+            response.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () =>
+          resolve({ status, text: Buffer.concat(chunks).toString("utf8") }),
+        );
+        response.on("error", reject);
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
 }
 
 async function check(
@@ -107,20 +138,16 @@ async function check(
       ? `?${new URLSearchParams({ updatedSince: CHANGES_SINCE })}`
       : "";
 
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   let status: number | undefined;
   try {
-    const response = await fetch(`${baseUrl}/${endpoint}${query}`, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      cache: "no-store",
-      // Never carry the key to another address.
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const response = await get(
+      new URL(`${baseUrl}/${endpoint}${query}`),
+      apiKey,
+      signal,
+    );
     status = response.status;
-    const text = await readLimited(response);
+    const { text } = response;
     if (text === null) return finish({ status, problem: "reply_too_large" });
     if (text.includes(apiKey)) {
       return finish({ status, problem: "reply_contains_the_key" });
@@ -130,7 +157,7 @@ async function check(
       return finish({
         status,
         body,
-        problem: response.ok ? undefined : "refused",
+        problem: status >= 200 && status < 300 ? undefined : "refused",
       });
     } catch {
       // Cloudflare answers with a page or plain text, such as "error code: 1010".
@@ -140,9 +167,11 @@ async function check(
         problem: code ? `cloudflare_${code}` : "not_json",
       });
     }
-  } catch (error) {
-    const isTimeout = error instanceof Error && error.name === "TimeoutError";
-    return finish({ status, problem: isTimeout ? "timeout" : "unreachable" });
+  } catch {
+    return finish({
+      status,
+      problem: signal.aborted ? "timeout" : "unreachable",
+    });
   }
 }
 
