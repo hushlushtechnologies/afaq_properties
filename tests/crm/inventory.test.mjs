@@ -51,6 +51,10 @@ before(async () => {
     },
     quotedKey: { ...settings, INVENTORY_TEST_API_KEY: `"${KEY}"` },
     badUrl: { ...settings, INVENTORY_TEST_API_URL: "not an address" },
+    exampleLink: {
+      ...settings,
+      INVENTORY_TEST_API_URL: `${url}/changes?updatedSince=2026-12-24`,
+    },
     // On Vercel, only an encrypted address may receive the key.
     plainHttp: { ...settings, VERCEL_ENV: "preview" },
   };
@@ -84,6 +88,14 @@ test("reads both endpoints with the key and GET only", async () => {
     assert.equal(method, "GET");
     assert.equal(headers.authorization, `Bearer ${KEY}`);
   }
+});
+
+test("accepts one of the CRM's example links as the address", async () => {
+  assert.equal((await check(sites.exampleLink)).body.status, "ok");
+  assert.deepEqual(requests.map(({ url }) => url).sort(), [
+    "/api/inventory/v1/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
+    "/api/inventory/v1/properties",
+  ]);
 });
 
 test("does not exist on the live website", async () => {

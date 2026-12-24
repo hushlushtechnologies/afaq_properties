@@ -47,10 +47,14 @@ function findUrlProblem(rawUrl: string): string | null {
     LOOPBACK_HOSTS.has(url.hostname) &&
     !process.env.VERCEL_ENV;
   if (url.protocol !== "https:" && !isLocal) return "not_https";
-  if (url.username || url.password || url.search || url.hash) {
-    return "has_extra_parts";
-  }
-  return null;
+  return url.username || url.password ? "has_a_login" : null;
+}
+
+/** Accepts any of the CRM's example links, such as .../changes?updatedSince=... */
+function toBaseUrl(rawUrl: string): string {
+  const { origin, pathname } = new URL(rawUrl);
+  const path = pathname.replace(/\/+$/, "");
+  return origin + path.replace(/\/(properties|changes|docs)$/, "");
 }
 
 /** The settings, or what is wrong with them. */
@@ -70,7 +74,7 @@ export function getInventoryTestSettings():
   }
   if (problems.length > 0) return { problems };
   return {
-    settings: { baseUrl: new URL(rawUrl).href.replace(/\/+$/, ""), apiKey },
+    settings: { baseUrl: toBaseUrl(rawUrl), apiKey },
   };
 }
 
