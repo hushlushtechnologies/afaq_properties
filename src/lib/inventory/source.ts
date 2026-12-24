@@ -47,8 +47,22 @@ function toProperty(item: InventoryProperty): Property {
   };
 }
 
-/** The CRM list in use, or null for our own. Always null on the live website. */
+/** The owner's switch. Only the exact value "true" turns the live feed on. */
+const isLiveFeedOn = () => process.env.INVENTORY_LIVE_ENABLED === "true";
+
+/**
+ * The CRM list in use, or null for our own. The live website can use only the
+ * live feed. Throws when that feed is on but its settings are wrong.
+ */
 function getFeed() {
+  if (isLiveFeedOn()) {
+    const live = getInventorySettings("INVENTORY_LIVE");
+    if ("settings" in live) {
+      return { endpoint: "live", settings: live.settings } as const;
+    }
+    const problems = live.problems.map((p) => `${p.setting} ${p.problem}`);
+    throw new Error(`[inventory] not configured: ${problems.join(", ")}`);
+  }
   if (process.env.VERCEL_ENV === "production") return null;
   const drafts = getInventorySettings("INVENTORY_DRAFT");
   if ("settings" in drafts) {
@@ -75,15 +89,15 @@ async function readFeed(
 }
 
 /**
- * The properties the pages show, in display order. The live website always uses
- * its own list. Elsewhere, the CRM's private drafts are used once both
- * INVENTORY_DRAFT_ settings are present, or else its dummy inventory with the
- * INVENTORY_TEST_ settings.
+ * The properties the pages show, in display order: the CRM's published ones when
+ * INVENTORY_LIVE_ENABLED is "true". Otherwise the live website uses its own list.
+ * Elsewhere, the CRM's private drafts are used once both INVENTORY_DRAFT_ settings
+ * are present, or else its dummy inventory with the INVENTORY_TEST_ settings.
  *
  * Throws when the CRM's list cannot be read or is not complete. The pages
- * refresh in the background, so Next.js then keeps the last good page. An empty
- * but complete list is a valid answer and shows no properties. A build has no last
- * good page, so it uses our own list and /api/inventory/drafts shows the fault.
+ * refresh in the background, so Next.js then keeps the last good page. A build
+ * has no last good page. With the live feed on it fails, so the version already
+ * online stays; for a test feed it uses our own list instead.
  */
 export async function getWebsiteProperties(): Promise<Property[]> {
   const feed = getFeed();
@@ -91,7 +105,8 @@ export async function getWebsiteProperties(): Promise<Property[]> {
   try {
     return await readFeed(feed);
   } catch (error) {
-    if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) throw error;
+    const isBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
+    if (isLiveFeedOn() || !isBuild) throw error;
     console.warn(error instanceof Error ? error.message : "[inventory] failed");
     return getAllPublishedProperties();
   }
@@ -113,8 +128,10 @@ let latest: EnquiryProperties | null = null;
 let startedAt = 0;
 let reading: Promise<void> | null = null;
 
-async function refresh(feed: NonNullable<ReturnType<typeof getFeed>>) {
+async function refresh() {
   try {
+    const feed = getFeed();
+    if (!feed) return;
     const current = await readFeed(feed, ENQUIRY_TIMEOUT_MS);
     const ids = new Set(current.map(({ id }) => id));
     const earlier = latest?.known ?? getAllPublishedProperties();
@@ -138,8 +155,9 @@ export async function getEnquiryProperties(
   isKnown: (known: Property[]) => boolean,
 ): Promise<EnquiryProperties> {
   const own = getAllPublishedProperties();
-  const feed = getFeed();
-  if (!feed) return { current: own, known: own };
+  if (process.env.VERCEL_ENV === "production" && !isLiveFeedOn()) {
+    return { current: own, known: own };
+  }
 
   const age = Date.now() - startedAt;
   const isOld = age > REFRESH_MS;
@@ -148,7 +166,7 @@ export async function getEnquiryProperties(
     (isOld || (age > RETRY_MS && !isKnown(latest?.known ?? own)))
   ) {
     startedAt = Date.now();
-    reading = refresh(feed);
+    reading = refresh();
   }
   if (reading) await reading;
   return latest ?? { current: own, known: own };

@@ -175,7 +175,7 @@ const failures = {
   refused: json(401, { error: "Not authorized" }),
   cloudflare_1010: text(403, "error code: 1010"),
   not_json: text(200, "<html>Sign in</html>"),
-  reply_too_large: text(200, "x".repeat(200_001)),
+  reply_too_large: text(200, "x".repeat(2_000_001)),
   unreachable: (response) => response.destroy(),
 };
 for (const [problem, reply] of Object.entries(failures)) {

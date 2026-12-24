@@ -4,7 +4,7 @@ import { request as httpsRequest } from "node:https";
 import { findFormatProblems, type InventoryEndpoint } from "./contract";
 
 const TIMEOUT_MS = 10_000;
-const MAX_BYTES = 200_000;
+const MAX_BYTES = 2_000_000;
 /** From the CRM's documentation. Only the host comes from the setting. */
 const API_PATH = "/api/inventory/v2";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -13,13 +13,15 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CHANGES_SINCE = "2026-12-24T08:01:00.000Z";
 
 const PATHS: Record<InventoryEndpoint, string> = {
+  live: "properties",
   properties: "properties",
   changes: "changes",
   drafts: "preview/drafts",
 };
 
-/** The dummy inventory, or the private drafts. Each has its own key. */
-export type InventoryFeed = "INVENTORY_TEST" | "INVENTORY_DRAFT";
+/** Published, dummy or draft properties. Each feed has its own key. */
+export type InventoryFeed =
+  "INVENTORY_LIVE" | "INVENTORY_TEST" | "INVENTORY_DRAFT";
 
 export interface InventoryTestSettings {
   baseUrl: string;

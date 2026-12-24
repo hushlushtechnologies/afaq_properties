@@ -46,8 +46,8 @@ const list = (properties, extra = {}) => ({
   status: 200,
   body: { mode: "preview", revision: 1, complete: true, properties, ...extra },
 });
-async function check(site = sites.preview) {
-  const response = await fetch(`${site.origin}/api/inventory/drafts`);
+async function check(site = sites.preview, name = "drafts") {
+  const response = await fetch(`${site.origin}/api/inventory/${name}`);
   const text = await response.text();
   assert.ok(!text.includes(KEY), "the key must never be returned");
   return { response, body: text && JSON.parse(text) };
@@ -68,6 +68,10 @@ before(async () => {
     preview: settings,
     production: { ...settings, VERCEL_ENV: "production" },
     noKey: { ...settings, INVENTORY_DRAFT_API_KEY: "" },
+    live: {
+      INVENTORY_LIVE_API_URL: settings.INVENTORY_DRAFT_API_URL,
+      INVENTORY_LIVE_API_KEY: KEY,
+    },
   };
   await Promise.all(
     Object.entries(environments).map(async ([name, env]) => {
@@ -121,8 +125,23 @@ test("lists every difference", async () => {
   );
 });
 
+test("compares the published list too, without switching it on", async () => {
+  reply = list(
+    drafts.map((item) => ({ ...item, publishStatus: "published" })),
+    { mode: "production", asOf: "2026-12-24T08:00:00.000Z" },
+  );
+  assert.equal((await check(sites.live, "live")).body.status, "same");
+  assert.equal(requests[0].url, "/api/inventory/v2/properties");
+
+  reply = { status: 503, body: { error: "Unavailable" } };
+  assert.equal((await check(sites.live, "live")).body.crmStatus, 503);
+});
+
 test("does not exist on the live website", async () => {
-  assert.equal((await check(sites.production)).response.status, 404);
+  for (const name of ["drafts", "live"]) {
+    const { response } = await check(sites.production, name);
+    assert.equal(response.status, 404);
+  }
   assert.equal(requests.length, 0);
 });
 

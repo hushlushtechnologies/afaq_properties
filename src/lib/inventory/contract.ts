@@ -79,6 +79,17 @@ function uniqueList<T extends z.ZodType<{ id: string; slug: string }>>(
 }
 
 const schemas = {
+  // The mode keeps dummy properties off the live website. An empty list is far
+  // more likely a mistake than the truth, so it is refused too.
+  live: z.object({
+    mode: z.literal("production"),
+    complete: z.literal(true),
+    asOf: utcDate,
+    properties: uniqueList(publishedPropertySchema).refine(
+      (list) => list.length > 0,
+      { error: "no properties" },
+    ),
+  }),
   properties: z.object({
     mode: z.literal("dummy-only"),
     complete: z.literal(true),
@@ -113,7 +124,7 @@ export type InventoryProperty = z.infer<
 
 /** The complete list. Throws if it does not fit the website. */
 export function parseSnapshot(
-  endpoint: "properties" | "drafts",
+  endpoint: Exclude<InventoryEndpoint, "changes">,
   body: unknown,
 ): InventoryProperty[] {
   return schemas[endpoint].parse(body).properties;

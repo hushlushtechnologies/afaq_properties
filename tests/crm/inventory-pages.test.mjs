@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
+import { brochure } from "./fixtures.mjs";
 import { ROOT, startSite } from "./site.mjs";
 
 const KEY = randomBytes(24).toString("hex");
@@ -217,6 +218,81 @@ test("an empty but complete list shows no properties", async () => {
   const html = await refresh(site, "/properties");
   for (const { slug } of OWN) assert.ok(!html.includes(slug), slug);
   await refresh(site, "/");
+});
+
+const liveSettings = (env = {}) => ({
+  INVENTORY_LIVE_ENABLED: "true",
+  INVENTORY_LIVE_API_URL: settings.INVENTORY_TEST_API_URL,
+  INVENTORY_LIVE_API_KEY: KEY,
+  ...env,
+});
+const live = (properties, extra) =>
+  list(properties, { mode: "production", ...extra });
+
+test("the live feed is used before any test feed", async () => {
+  reply = live([item(1)]);
+  const site = await open({ ...settings, ...liveSettings() });
+  for (const page of Object.keys(PAGES)) {
+    const html = await refresh(site, page);
+    assert.ok(html.includes("test-property-1"), page);
+    for (const { slug } of OWN) assert.ok(!html.includes(slug), slug);
+  }
+  assert.match(site.log, /list: live, 1/);
+});
+
+for (const value of ["", "false", "TRUE", "1"]) {
+  test(`the live feed stays off with "${value}"`, async () => {
+    const site = await open(
+      liveSettings({
+        INVENTORY_LIVE_ENABLED: value,
+        VERCEL_ENV: "production",
+      }),
+    );
+    await read(site, "/properties");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const html = await read(site, "/properties");
+    assert.ok(html.includes("sobha-central"));
+    assert.equal(calls, 0);
+    assert.doesNotMatch(site.log, /\[inventory\]/);
+  });
+}
+
+const liveFaults = {
+  "a feed that is switched off": () => ({ status: 503, body: {} }),
+  "dummy properties": () => list([item(1)]),
+  "an empty list": () => live([]),
+  "a draft": () => live([item(1, { publishStatus: "draft" })]),
+  "a list that is not complete": () => live([item(1)], { complete: false }),
+};
+for (const [name, build] of Object.entries(liveFaults)) {
+  test(`live, ${name}: the last good page stays`, async () => {
+    reply = build();
+    const site = await open(liveSettings());
+    const html = await refresh(site, "/properties");
+    assert.ok(html.includes("sobha-central"));
+    assert.ok(!html.includes("test-property-1"));
+    assert.match(site.log, /not refreshed: live/);
+  });
+}
+
+test("live with a wrong setting: the page stays, enquiries still work", async () => {
+  const site = await open(
+    liveSettings({
+      INVENTORY_LIVE_API_KEY: "",
+      CRM_INTEGRATION_ENABLED: "true",
+    }),
+  );
+  await read(site, "/properties");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.ok((await read(site, "/properties")).includes("sobha-central"));
+  assert.match(site.log, /INVENTORY_LIVE_API_KEY missing/);
+  const response = await fetch(`${site.origin}/api/crm/enquiry`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: site.origin },
+    body: JSON.stringify(brochure()),
+  });
+  assert.equal((await response.json()).status, "simulated");
+  assert.equal(calls, 0);
 });
 
 const faults = {
