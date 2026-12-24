@@ -1,10 +1,6 @@
 export type PropertyStatus = "off-plan" | "completed" | "rental";
 export type PropertyCategory =
-  | "apartment"
-  | "villa"
-  | "penthouse"
-  | "townhouse"
-  | "duplex";
+  "apartment" | "villa" | "penthouse" | "townhouse" | "duplex";
 export type Emirate =
   | "dubai"
   | "abu-dhabi"
@@ -21,7 +17,12 @@ export interface AvailableUnit {
     | "2-bedroom"
     | "3-bedroom"
     | "4-bedroom"
-    | "penthouse";
+    | "5-bedroom"
+    | "6-bedroom"
+    | "penthouse"
+    | "office"
+    | "commercial-units"
+    | "ground-floor";
   startingPrice?: number;
 }
 export type BookingStatus = "booking-open" | "eoi-open" | "none";
