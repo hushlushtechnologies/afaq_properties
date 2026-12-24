@@ -32,7 +32,6 @@ import { PropertyCardSkeleton } from "@/components/properties/grid/PropertyCardS
 import { EASE_SMOOTH } from "@/lib/motion";
 
 import {
-  getAllPublishedProperties,
   filterProperties,
   sortProperties,
   getPriceBounds,
@@ -58,6 +57,7 @@ import type { EmirateData } from "@/types/emirate";
 
 import type {
   Emirate,
+  Property,
   PropertyCategory,
   PropertyStatus,
 } from "@/types/property";
@@ -65,12 +65,14 @@ import type {
 const PAGE_SIZE = 9;
 
 interface PropertiesListingProps {
+  properties: Property[];
   fixedStatus?: PropertyStatus;
   backgroundImage?: string;
   resultsLabel?: string;
 }
 
 export function PropertiesListing({
+  properties: allProperties,
   fixedStatus,
   backgroundImage,
   resultsLabel = "Properties",
@@ -80,8 +82,6 @@ export function PropertiesListing({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-
-  const allProperties = useMemo(() => getAllPublishedProperties(), []);
 
   const priceBounds = useMemo(
     () => getPriceBounds(allProperties),

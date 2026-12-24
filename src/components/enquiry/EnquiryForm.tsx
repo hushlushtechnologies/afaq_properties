@@ -31,25 +31,28 @@ import {
 } from "@/lib/conatctUs/enquiry";
 import { sendEnquiryEmail } from "@/lib/conatctUs/email";
 import {
-  getAllPublishedProperties,
   getStatusOptions,
   getCategoryOptions,
   getPriceBounds,
 } from "@/lib/properties";
 import emiratesData from "@/data/hero/emirates.json";
 import type { EmirateData } from "@/types/emirate";
+import type { Property } from "@/types/property";
 
 type SubmitStatus = "idle" | "loading" | "success" | "error";
 const MESSAGE_MAX = 500;
 
-export function EnquiryForm() {
+export function EnquiryForm({
+  properties: allProperties,
+}: {
+  properties: Property[];
+}) {
   const [status, setStatus] = useState<SubmitStatus>("idle");
   const { relayToCrm, honeypotRef } = useCrmRelay();
   const isReady = useHydrated();
   // Lets the CRM tell a chosen budget from a slider nobody touched.
   const [budgetChanged, setBudgetChanged] = useState(false);
 
-  const allProperties = getAllPublishedProperties();
   const priceBounds = getPriceBounds(allProperties);
 
   const interestedInOptions = [

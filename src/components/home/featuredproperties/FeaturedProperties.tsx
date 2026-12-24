@@ -4,13 +4,12 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Section } from "@/components/layout/Section";
 import { SplitSectionHeading } from "@/components/ui/SplitSectionHeading";
 import { PropertyCard } from "@/components/home/featuredproperties/PropertyCard";
-import { getFeaturedProperties } from "@/lib/properties";
+import type { Property } from "@/types/property";
 import { cn } from "@/lib/utils";
 import { EASE_SMOOTH } from "@/lib/motion";
 
-export function FeaturedProperties() {
+export function FeaturedProperties({ properties }: { properties: Property[] }) {
   const shouldReduceMotion = useReducedMotion();
-  const properties = getFeaturedProperties(6);
 
   if (properties.length === 0) return null;
 

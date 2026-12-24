@@ -14,8 +14,10 @@ import { getDeveloperLabel } from "@/lib/developers";
 
 import type { BrochureProperty } from "@/types/brochure";
 
-export function getFeaturedProperties(limit = 6): Property[] {
-  const properties = propertiesData as Property[];
+export function getFeaturedProperties(
+  properties: Property[],
+  limit = 6,
+): Property[] {
   return properties
     .filter((p) => p.publishStatus === "published" && p.featured)
     .sort((a, b) => a.displayOrder - b.displayOrder)

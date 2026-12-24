@@ -1,4 +1,5 @@
 import { buildMetadata } from "@/lib/seo";
+import { getWebsiteProperties } from "@/lib/inventory/source";
 import { PageHero } from "@/components/offPlan/hero/OffPlanHero";
 import { ENQUIRY_HERO_CONTENT } from "@/data/enquiry/enquiry-hero";
 import { EnquirySection } from "@/components/enquiry/EnquirySection";
@@ -15,11 +16,16 @@ export const metadata = buildMetadata({
   path: "/enquiry",
 });
 
-export default function EnquiryPage() {
+// Properties can change in the CRM, so refresh the page every 5 minutes.
+export const revalidate = 300;
+
+export default async function EnquiryPage() {
+  const properties = await getWebsiteProperties();
+
   return (
     <main className="min-h-screen pt-40 pb-24">
       <PageHero {...ENQUIRY_HERO_CONTENT} />
-      <EnquirySection />
+      <EnquirySection properties={properties} />
       <FAQ
         eyebrow={CONTACT_FAQ_CONTENT.eyebrow}
         title={CONTACT_FAQ_CONTENT.title}

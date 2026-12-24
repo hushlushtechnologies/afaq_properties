@@ -11,7 +11,7 @@ const headers = { "Cache-Control": "no-store" };
 
 /**
  * Connection check for the CRM's dummy inventory. It does not exist on the live
- * website, and the pages keep using src/data/hero/properties.json.
+ * website. The pages get their properties from src/lib/inventory/source.ts.
  */
 export async function GET() {
   if (process.env.VERCEL_ENV === "production") {

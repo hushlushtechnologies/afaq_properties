@@ -89,6 +89,13 @@ const schemas = {
 
 export type InventoryEndpoint = keyof typeof schemas;
 
+export type InventoryProperty = z.infer<typeof inventoryPropertySchema>;
+
+/** The complete published list. Throws if it does not fit the website. */
+export function parseSnapshot(body: unknown): InventoryProperty[] {
+  return schemas.properties.parse(body).properties;
+}
+
 /** Where a v2 reply differs from what the website needs. Empty when it fits. */
 export function findFormatProblems(
   endpoint: InventoryEndpoint,

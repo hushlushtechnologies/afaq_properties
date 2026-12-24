@@ -124,7 +124,8 @@ function get(
   });
 }
 
-async function check(
+/** One read of the CRM's inventory, checked against the website's fields. */
+export async function readInventoryEndpoint(
   endpoint: InventoryTestResult["endpoint"],
   { baseUrl, apiKey }: InventoryTestSettings,
 ): Promise<InventoryTestResult> {
@@ -183,7 +184,7 @@ async function check(
 /** Reads the dummy inventory once. Nothing is stored or shown on the website. */
 export function checkInventoryTestApi(settings: InventoryTestSettings) {
   return Promise.all([
-    check("properties", settings),
-    check("changes", settings),
+    readInventoryEndpoint("properties", settings),
+    readInventoryEndpoint("changes", settings),
   ]);
 }

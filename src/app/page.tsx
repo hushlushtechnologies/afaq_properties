@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import dynamic from "next/dynamic";
 
+import { getWebsiteProperties } from "@/lib/inventory/source";
+import { getFeaturedProperties } from "@/lib/properties";
+
 import { Hero } from "@/components/home/Hero";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- section switched off below; kept for re-enabling
 import { LocationExplorer } from "@/components/home/location/LocationExplorer";
@@ -65,7 +68,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-export default function Home() {
+// Properties can change in the CRM, so refresh the page every 5 minutes.
+export const revalidate = 300;
+
+export default async function Home() {
+  const properties = await getWebsiteProperties();
+
   return (
     <main>
       <Hero />
@@ -73,7 +81,7 @@ export default function Home() {
       <PropertyOpportunity />
       <InvestmentPosterSection {...INVESTMENT_POSTER_CONTENT} />
       {/* <EmiratiOffers /> */}
-      <FeaturedProperties />
+      <FeaturedProperties properties={getFeaturedProperties(properties)} />
       <WhyAfaq />
       <FeaturedDevelopers />
       <AboutAfaq />
