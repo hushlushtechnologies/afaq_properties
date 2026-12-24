@@ -34,6 +34,8 @@ export async function startSite(env) {
         CRM_QUEUE_ENCRYPTION_KEY: "",
         UPSTASH_REDIS_REST_URL: "",
         UPSTASH_REDIS_REST_TOKEN: "",
+        INVENTORY_TEST_API_URL: "",
+        INVENTORY_TEST_API_KEY: "",
         VERCEL_ENV: "",
         ...env,
       },
