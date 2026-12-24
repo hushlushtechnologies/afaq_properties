@@ -17,15 +17,19 @@ export async function GET() {
   if (process.env.VERCEL_ENV === "production") {
     return new NextResponse(null, { status: 404, headers });
   }
-  const settings = getInventoryTestSettings();
-  if (!settings) {
+  const config = getInventoryTestSettings();
+  if ("problems" in config) {
     return NextResponse.json(
-      { status: "error", code: "not_configured" },
+      {
+        status: "error",
+        code: "not_configured",
+        problems: config.problems,
+      },
       { status: 503, headers },
     );
   }
 
-  const results = await checkInventoryTestApi(settings);
+  const results = await checkInventoryTestApi(config.settings);
   console.info(
     "[inventory] test",
     JSON.stringify(

@@ -21,21 +21,57 @@ export interface InventoryTestResult {
   problem?: string;
 }
 
-/** Null unless both settings are present and the address is safe to use. */
-export function getInventoryTestSettings(): InventoryTestSettings | null {
-  const apiKey = process.env.INVENTORY_TEST_API_KEY?.trim() ?? "";
-  const rawUrl = process.env.INVENTORY_TEST_API_URL?.trim() ?? "";
-  if (!/^[\x21-\x7e]{16,512}$/.test(apiKey) || !URL.canParse(rawUrl)) {
-    return null;
-  }
+/** Why a setting cannot be used. Never includes the value itself. */
+export interface InventoryTestSettingProblem {
+  setting: "INVENTORY_TEST_API_URL" | "INVENTORY_TEST_API_KEY";
+  problem: string;
+}
+
+function findKeyProblem(key: string): string | null {
+  if (!key) return "missing";
+  if (/^https?:/i.test(key)) return "is_a_link";
+  if (key.includes("INVENTORY_TEST_API")) return "includes_the_setting_name";
+  if (/^["'`<]|["'`>]$/.test(key)) return "has_quotes_or_brackets";
+  if (/\s/.test(key)) return "has_spaces_or_line_breaks";
+  if (!/^[\x21-\x7e]+$/.test(key)) return "has_unusual_characters";
+  if (key.length < 16) return "too_short";
+  return key.length > 512 ? "too_long" : null;
+}
+
+function findUrlProblem(rawUrl: string): string | null {
+  if (!rawUrl) return "missing";
+  if (!URL.canParse(rawUrl)) return "not_a_web_address";
   const url = new URL(rawUrl);
   const isLocal =
     url.protocol === "http:" &&
     LOOPBACK_HOSTS.has(url.hostname) &&
     !process.env.VERCEL_ENV;
-  if (url.protocol !== "https:" && !isLocal) return null;
-  if (url.username || url.password || url.search || url.hash) return null;
-  return { baseUrl: url.href.replace(/\/+$/, ""), apiKey };
+  if (url.protocol !== "https:" && !isLocal) return "not_https";
+  if (url.username || url.password || url.search || url.hash) {
+    return "has_extra_parts";
+  }
+  return null;
+}
+
+/** The settings, or what is wrong with them. */
+export function getInventoryTestSettings():
+  | { settings: InventoryTestSettings }
+  | { problems: InventoryTestSettingProblem[] } {
+  const apiKey = process.env.INVENTORY_TEST_API_KEY?.trim() ?? "";
+  const rawUrl = process.env.INVENTORY_TEST_API_URL?.trim() ?? "";
+  const problems: InventoryTestSettingProblem[] = [];
+  const urlProblem = findUrlProblem(rawUrl);
+  if (urlProblem) {
+    problems.push({ setting: "INVENTORY_TEST_API_URL", problem: urlProblem });
+  }
+  const keyProblem = findKeyProblem(apiKey);
+  if (keyProblem) {
+    problems.push({ setting: "INVENTORY_TEST_API_KEY", problem: keyProblem });
+  }
+  if (problems.length > 0) return { problems };
+  return {
+    settings: { baseUrl: new URL(rawUrl).href.replace(/\/+$/, ""), apiKey },
+  };
 }
 
 async function readLimited(response: Response): Promise<string | null> {

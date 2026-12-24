@@ -44,6 +44,13 @@ before(async () => {
     preview: settings,
     production: { ...settings, VERCEL_ENV: "production" },
     noKey: { ...settings, INVENTORY_TEST_API_KEY: "" },
+    shortKey: { ...settings, INVENTORY_TEST_API_KEY: "short-value" },
+    linkAsKey: {
+      ...settings,
+      INVENTORY_TEST_API_KEY: "https://example.com/one-time-link",
+    },
+    quotedKey: { ...settings, INVENTORY_TEST_API_KEY: `"${KEY}"` },
+    badUrl: { ...settings, INVENTORY_TEST_API_URL: "not an address" },
     // On Vercel, only an encrypted address may receive the key.
     plainHttp: { ...settings, VERCEL_ENV: "preview" },
   };
@@ -84,11 +91,25 @@ test("does not exist on the live website", async () => {
   assert.equal(requests.length, 0);
 });
 
-for (const name of ["noKey", "plainHttp"]) {
-  test(`${name}: sends nothing`, async () => {
+const URL_NAME = "INVENTORY_TEST_API_URL";
+const KEY_NAME = "INVENTORY_TEST_API_KEY";
+const wrongSettings = {
+  noKey: [KEY_NAME, "missing"],
+  shortKey: [KEY_NAME, "too_short"],
+  linkAsKey: [KEY_NAME, "is_a_link"],
+  quotedKey: [KEY_NAME, "has_quotes_or_brackets"],
+  badUrl: [URL_NAME, "not_a_web_address"],
+  plainHttp: [URL_NAME, "not_https"],
+};
+for (const [name, [setting, problem]] of Object.entries(wrongSettings)) {
+  test(`${name}: names the setting and sends nothing`, async () => {
     const { response, body } = await check(sites[name]);
     assert.equal(response.status, 503);
-    assert.equal(body.code, "not_configured");
+    assert.deepEqual(body, {
+      status: "error",
+      code: "not_configured",
+      problems: [{ setting, problem }],
+    });
     assert.equal(requests.length, 0);
   });
 }
