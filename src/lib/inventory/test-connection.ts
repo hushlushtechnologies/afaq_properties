@@ -2,6 +2,8 @@ import "server-only";
 
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 200_000;
+/** From the CRM's documentation. Only the host comes from the setting. */
+const API_PATH = "/api/inventory/v1";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** The CRM team's example date. The changes reply should include one removal. */
@@ -50,13 +52,6 @@ function findUrlProblem(rawUrl: string): string | null {
   return url.username || url.password ? "has_a_login" : null;
 }
 
-/** Accepts any of the CRM's example links, such as .../changes?updatedSince=... */
-function toBaseUrl(rawUrl: string): string {
-  const { origin, pathname } = new URL(rawUrl);
-  const path = pathname.replace(/\/+$/, "");
-  return origin + path.replace(/\/(properties|changes|docs)$/, "");
-}
-
 /** The settings, or what is wrong with them. */
 export function getInventoryTestSettings():
   | { settings: InventoryTestSettings }
@@ -74,7 +69,7 @@ export function getInventoryTestSettings():
   }
   if (problems.length > 0) return { problems };
   return {
-    settings: { baseUrl: toBaseUrl(rawUrl), apiKey },
+    settings: { baseUrl: new URL(rawUrl).origin + API_PATH, apiKey },
   };
 }
 

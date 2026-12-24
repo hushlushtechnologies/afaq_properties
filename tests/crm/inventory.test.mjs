@@ -55,6 +55,7 @@ before(async () => {
       ...settings,
       INVENTORY_TEST_API_URL: `${url}/changes?updatedSince=2026-12-24`,
     },
+    hostOnly: { ...settings, INVENTORY_TEST_API_URL: new URL(url).origin },
     // On Vercel, only an encrypted address may receive the key.
     plainHttp: { ...settings, VERCEL_ENV: "preview" },
   };
@@ -90,13 +91,14 @@ test("reads both endpoints with the key and GET only", async () => {
   }
 });
 
-test("accepts one of the CRM's example links as the address", async () => {
-  assert.equal((await check(sites.exampleLink)).body.status, "ok");
-  assert.deepEqual(requests.map(({ url }) => url).sort(), [
-    "/api/inventory/v1/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
-    "/api/inventory/v1/properties",
-  ]);
-});
+for (const name of ["exampleLink", "hostOnly"])
+  test(`${name}: uses the documented path`, async () => {
+    assert.equal((await check(sites[name])).body.status, "ok");
+    assert.deepEqual(requests.map(({ url }) => url).sort(), [
+      "/api/inventory/v1/changes?updatedSince=2026-12-24T08%3A01%3A00.000Z",
+      "/api/inventory/v1/properties",
+    ]);
+  });
 
 test("does not exist on the live website", async () => {
   assert.equal((await check(sites.production)).response.status, 404);
