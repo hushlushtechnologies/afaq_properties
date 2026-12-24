@@ -36,7 +36,6 @@
     "featuredImage": "/assets/properties/lux/lux.jpg",
     "propertyImage": "/assets/properties/lux/lux.jpg",
     "gallery": [
-      "/assets/properties/lux/lux.jpg",
       "/assets/properties/lux/lux.jpg"
     ],
     "brochurePdf": "/assets/properties/lux/lux.pdf",
@@ -92,7 +91,6 @@
     "featuredImage": "/assets/properties/siniya/siniya2.jpg",
     "propertyImage": "/assets/properties/siniya/siniya2.jpg",
     "gallery": [
-      "/assets/properties/siniya/siniya2.jpg",
       "/assets/properties/siniya/siniya2.jpg"
     ],
     "brochurePdf": "/assets/properties/siniya/siniya.pdf",
