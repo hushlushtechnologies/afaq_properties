@@ -42,25 +42,38 @@ export function formatPriceForStatus(
   return status === "rental" ? `${base} / year` : base;
 }
 
-const BED_COUNT_MAP: Record<AvailableUnit["type"], number> = {
+/** Sorts after every bedroom count. */
+const PENTHOUSE = 99;
+
+/** Null for units without bedrooms, such as offices. */
+const BED_COUNT_MAP: Record<AvailableUnit["type"], number | null> = {
   studio: 0,
   "1-bedroom": 1,
   "2-bedroom": 2,
   "3-bedroom": 3,
   "4-bedroom": 4,
-  penthouse: 5,
+  "5-bedroom": 5,
+  "6-bedroom": 6,
+  penthouse: PENTHOUSE,
+  office: null,
+  "commercial-units": null,
+  "ground-floor": null,
 };
 
 export function getBedRangeLabel(units: AvailableUnit[]): string {
   if (!units || units.length === 0) return "—";
   const label = (n: number) =>
-    n === 0 ? "Studio" : n === 5 ? "Penthouse" : `${n} Bed`;
-  const counts = units.map((u) => BED_COUNT_MAP[u.type]).sort((a, b) => a - b);
+    n === 0 ? "Studio" : n === PENTHOUSE ? "Penthouse" : `${n} Bed`;
+  const counts = units
+    .map((u) => BED_COUNT_MAP[u.type])
+    .filter((n) => n !== null)
+    .sort((a, b) => a - b);
+  if (counts.length === 0) return "—";
   const min = counts[0];
   const max = counts[counts.length - 1];
   if (min === max) return label(min);
   if (min === 0) return `Studio - ${label(max)}`;
-  if (max === 5) return `${label(min)} - Penthouse`;
+  if (max === PENTHOUSE) return `${label(min)} - Penthouse`;
   return `${min} - ${max} Bed`;
 }
 
@@ -203,11 +216,7 @@ export function filterProperties(
 }
 
 export type PropertySort =
-  | "featured"
-  | "price-asc"
-  | "price-desc"
-  | "name-asc"
-  | "name-desc";
+  "featured" | "price-asc" | "price-desc" | "name-asc" | "name-desc";
 
 export function sortProperties(
   properties: Property[],
