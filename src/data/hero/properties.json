@@ -125,7 +125,7 @@
     "status": "off-plan",
     "category": "villa",
     "developer": "binghatti",
-    "startingPrice": 8800000,
+    "startingPrice": 2300000,
     "areaSqFt": 0,
     "availableUnits": [
       { "type": "commercial-units", "startingPrice": 8800000 },
@@ -218,7 +218,7 @@
     "community": "dip-2",
     "status": "off-plan",
     "category": "villa",
-    "developer": "binghatti",
+    "developer": "damac-properties",
     "startingPrice": 4401844,
     "areaSqFt": 0
   },
@@ -389,7 +389,7 @@
   },
   {
     "id": "18",
-    "name": "Raw Disytrict 2",
+    "name": "Raw District 2",
     "slug": "raw-district-2",
     "publishStatus": "published",
     "featured": false,
